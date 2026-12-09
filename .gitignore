@@ -1,0 +1,25 @@
+# Secrets and local OAuth
+.env
+client_secret.json
+token.json
+token.json.bak
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Generated output (local HTML is not required in git)
+output/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
