@@ -6,16 +6,7 @@ on:
     - cron: "30 2 * * *"
     # 13:30 UTC = 07:00 PM IST.
     - cron: "30 13 * * *"
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: "Create a draft or publish publicly"
-        required: false
-        default: draft
-        type: choice
-        options:
-          - draft
-          - publish
+  workflow_dispatch: {}
 
 permissions:
   contents: write
@@ -43,8 +34,8 @@ jobs:
       BLOG_LANGUAGE: ${{ secrets.BLOG_LANGUAGE }}
       TREND_REGION: ${{ secrets.TREND_REGION }}
 
-      # Scheduled runs always publish. Manual runs use the chosen input.
-      POST_MODE: ${{ github.event_name == 'schedule' && 'publish' || inputs.mode || 'draft' }}
+      # Scheduled and manually triggered runs always publish publicly.
+      POST_MODE: publish
 
       # Helpful diagnostics; schedule slot is otherwise inferred from UTC time.
       GITHUB_ACTIONS: "true"

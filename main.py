@@ -165,7 +165,7 @@ def run(dry_run: bool = False, draft: bool = False) -> Path:
 
 
 def _resolve_mode(args: argparse.Namespace) -> str:
-    """CLI mode > POST_MODE; GitHub scheduled/manual runs default safely to draft."""
+    """CLI mode > POST_MODE; scheduled/manual GitHub runs default to publish."""
     # Explicit command-line choice always wins, including accidental combinations.
     if getattr(args, "dry_run", False):
         return "dry-run"
@@ -175,10 +175,9 @@ def _resolve_mode(args: argparse.Namespace) -> str:
         return "publish"
 
     requested = (os.getenv("POST_MODE") or "").strip().lower().replace("_", "-")
-    in_github = (os.getenv("GITHUB_ACTIONS") or "").strip().lower() == "true"
 
     if not requested:
-        return "draft" if in_github else "publish"
+        return "publish"
     if requested in {"dry-run", "draft", "publish"}:
         return requested
     raise ValueError(

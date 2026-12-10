@@ -244,10 +244,9 @@ Under **Settings → Secrets and variables → Actions**, add:
 ### 4. Modes
 
 - Scheduled runs: `POST_MODE=publish`; one **published** post per run, two per day.
-- **Actions → Blogger Agent - Morning + Evening → Run workflow**: choose `mode=draft` (default) or `mode=publish`. Manual `mode` becomes `POST_MODE`.
-- CLI `--publish`, `--draft`, `--dry-run`, or `POST_MODE=publish|draft` also work. `POST_MODE=publish|draft` is read in GitHub mode; explicit CLI mode wins.
-- `--publish` publishes publicly. `--draft` creates an unpublished Blogger draft. `--dry-run` creates local output only and does not call Blogger or change used history.
-- Manual workflow dispatch itself offers only **draft/publish**, as requested.
+- **Actions → Blogger Agent - Morning + Evening → Run workflow**: no mode choice; manual runs also `POST_MODE=publish`.
+- Every scheduled or manually triggered GitHub run **publishes publicly**; it never creates a Blogger draft.
+- Local CLI separately supports `--publish`, `--draft`, `--dry-run`, or `POST_MODE=publish|draft`; explicit CLI mode wins. `--dry-run` creates local output only and does not call Blogger or change used history.
 
 ### Schedule
 
