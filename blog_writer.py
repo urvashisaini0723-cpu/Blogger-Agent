@@ -27,7 +27,8 @@ from config import Settings, get_settings
 logger = logging.getLogger(__name__)
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = 3  # Content correction attempts.
+API_MAX_ATTEMPTS = 4  # Transient Groq API retry attempts.
 MIN_WORDS = 700
 MAX_WORDS = 1000
 
@@ -46,6 +47,18 @@ class BlogPost:
 # ---------------------------------------------------------------------------
 # Groq API
 # ---------------------------------------------------------------------------
+
+def _retry_delay(exc: requests.RequestException, attempt: int) -> float:
+    """Honor Retry-After when supplied; otherwise use capped exponential backoff."""
+    if exc.response is not None:
+        retry_after = exc.response.headers.get("Retry-After")
+        if retry_after:
+            try:
+                return max(0.0, float(str(retry_after).strip()))
+            except (TypeError, ValueError):
+                pass
+    return min(60.0, float(2**attempt))
+
 
 def _call_groq(prompt: str, settings: Settings) -> str:
     """Call Groq's OpenAI-compatible chat API and return message content."""
@@ -70,14 +83,16 @@ def _call_groq(prompt: str, settings: Settings) -> str:
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.7,
-        "max_tokens": 5000,
+        # A 700-1000 word JSON article needs far fewer than 5000 output tokens;
+        # avoid unnecessarily tripping token-per-minute rate limits.
+        "max_tokens": 3000,
     }
     headers = {
         "Authorization": f"Bearer {settings.groq_api_key}",
         "Content-Type": "application/json",
     }
 
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    for attempt in range(1, API_MAX_ATTEMPTS + 1):
         try:
             response = requests.post(
                 GROQ_CHAT_URL, json=payload, headers=headers, timeout=90
@@ -100,15 +115,15 @@ def _call_groq(prompt: str, settings: Settings) -> str:
                 raise RuntimeError(
                     f"Groq API rejected the request (HTTP {status}). {hint} {detail}"
                 ) from exc
-            if attempt == MAX_ATTEMPTS:
+            if attempt == API_MAX_ATTEMPTS:
                 raise RuntimeError(
-                    f"Could not reach Groq after {MAX_ATTEMPTS} attempts: {exc}"
+                    f"Could not reach Groq after {API_MAX_ATTEMPTS} attempts: {exc}"
                 ) from exc
-            wait_seconds = 2 * attempt
+            wait_seconds = _retry_delay(exc, attempt)
             logger.warning(
                 "Groq network/server error (attempt %s/%s): %s; retrying in %ss",
                 attempt,
-                MAX_ATTEMPTS,
+                API_MAX_ATTEMPTS,
                 exc,
                 wait_seconds,
             )

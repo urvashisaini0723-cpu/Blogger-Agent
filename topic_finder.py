@@ -392,6 +392,12 @@ def _is_too_similar(title: str, old_titles: list[str], threshold: float = 0.55) 
         sequence_ratio = difflib.SequenceMatcher(None, title_normalized, old_normalized).ratio()
         if max(jaccard, containment, sequence_ratio) >= threshold:
             return True
+        # Catch reworded headlines about the same event when several distinctive
+        # words remain but synonyms lower every full-string score just below
+        # `threshold`. Require both shared volume and half containment to avoid
+        # rejecting unrelated topics that share only one or two common words.
+        if len(intersection) >= 4 and containment >= 0.50:
+            return True
     return False
 
 
