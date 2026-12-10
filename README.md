@@ -202,7 +202,7 @@ GitHub Actions schedules use **UTC**. The included workflow schedules **morning 
 
 ## GitHub Actions: unattended
 
-Ready workflow: `.github/workflows/blog.yml`. It reads keys from **GitHub repository secrets**, never from committed `.env`, `client_secret.json`, or `token.json`. (The older `daily.yml` scaffold has no schedule; use `blog.yml`.)
+Ready workflow: `.github/workflows/blog.yml`; it is the only workflow. It reads keys from **GitHub repository secrets**, never from committed `.env`, `client_secret.json`, or `token.json`.
 
 ### 1. Prepare local OAuth first
 
