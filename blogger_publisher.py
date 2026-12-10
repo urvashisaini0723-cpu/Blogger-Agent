@@ -55,23 +55,6 @@ def _oauth_refresh_token() -> str:
     return _env_oauth("GOOGLE_REFRESH_TOKEN") or _env_oauth("BLOGGER_REFRESH_TOKEN")
 
 
-def _json_from_env(name: str) -> dict:
-    """Read a JSON object from an environment variable with a clear error."""
-    raw = _env_oauth(name)
-    if not raw:
-        raise RuntimeError(f"Environment variable {name} is empty; expected JSON contents.")
-    try:
-        value = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(
-            f"Environment variable {name} does not contain valid JSON. "
-            "Copy the complete file contents, not a path or partial JSON."
-        ) from exc
-    if not isinstance(value, dict):
-        raise RuntimeError(f"Environment variable {name} must contain a JSON object.")
-    return value
-
-
 def _refresh_with_retries(credentials: Credentials, attempts: int = 3) -> None:
     """Refresh OAuth access token with short retries for transient failures."""
     for attempt in range(1, attempts + 1):
@@ -91,50 +74,31 @@ def _refresh_with_retries(credentials: Credentials, attempts: int = 3) -> None:
             time.sleep(wait_seconds)
 
 
-def _credentials_from_json_env() -> Credentials:
-    """Load + refresh Blogger OAuth entirely from env JSON; no browser/files."""
-    token_data = _json_from_env("BLOGGER_TOKEN_JSON")
-    client_secret_data = _json_from_env("BLOGGER_CLIENT_SECRET_JSON")
-    client_config = (
-        client_secret_data.get("installed")
-        or client_secret_data.get("web")
-        or client_secret_data
-    )
+_REGENERATE_TOKEN_MESSAGE = (
+    "Blogger OAuth token is invalid or cannot be refreshed. "
+    "Regenerate token.json locally and update the GitHub secret BLOGGER_TOKEN_JSON."
+)
 
-    # `token.json` normally already has client_id/client_secret. Supplement
-    # them from `client_secret.json` if a shorter token JSON was supplied.
-    token_data.setdefault("client_id", client_config.get("client_id"))
-    token_data.setdefault("client_secret", client_config.get("client_secret"))
-    token_data.setdefault("token_uri", client_config.get("token_uri") or TOKEN_URI)
-    token_data.setdefault("refresh_token", client_config.get("refresh_token"))
 
-    if not token_data.get("client_id"):
-        raise RuntimeError("Blogger OAuth client_id is missing from BLOGGER_CLIENT_SECRET_JSON/BLOGGER_TOKEN_JSON.")
-    if not token_data.get("client_secret"):
-        raise RuntimeError("Blogger OAuth client_secret is missing from BLOGGER_CLIENT_SECRET_JSON/BLOGGER_TOKEN_JSON.")
-
-    credentials = Credentials.from_authorized_user_info(token_data, SCOPES)
-    if credentials.valid:
-        return credentials
-    if not credentials.refresh_token:
-        raise RuntimeError(
-            "BLOGGER_TOKEN_JSON has no usable access token or refresh_token. "
-            "Authorize locally and copy complete token.json."
-        )
-
+def _credentials_from_token_json_env() -> Credentials:
+    """Build and refresh credentials using only BLOGGER_TOKEN_JSON; never prompt."""
     try:
-        _refresh_with_retries(credentials)
-    except RefreshError as exc:
-        raise RuntimeError(
-            "Blogger OAuth refresh failed in unattended env-JSON mode. "
-            "Check BLOGGER_TOKEN_JSON + BLOGGER_CLIENT_SECRET_JSON, required "
-            "Blogger scope, revoked/expired refresh token, or network access. "
-            "No browser will be opened in this mode."
-        ) from exc
+        token_data = json.loads(_env_oauth("BLOGGER_TOKEN_JSON"))
+        if not isinstance(token_data, dict):
+            raise ValueError("BLOGGER_TOKEN_JSON must contain a JSON object.")
 
-    if not credentials.valid:
-        raise RuntimeError("Blogger OAuth refresh completed but access token is still invalid.")
-    logger.info("Loaded Blogger OAuth from env JSON and refreshed/validated token.")
+        credentials = Credentials.from_authorized_user_info(token_data, SCOPES)
+        if credentials.valid:
+            return credentials
+        if not credentials.refresh_token:
+            raise ValueError("OAuth refresh_token is missing.")
+        _refresh_with_retries(credentials)
+        if not credentials.valid:
+            raise ValueError("OAuth access token is still invalid after refresh.")
+    except Exception as exc:
+        raise RuntimeError(_REGENERATE_TOKEN_MESSAGE) from exc
+
+    logger.info("Loaded Blogger OAuth from BLOGGER_TOKEN_JSON and refreshed/validated token.")
     return credentials
 
 
@@ -188,11 +152,16 @@ def _run_oauth_flow() -> Credentials:
 
 def _load_credentials() -> Credentials:
     """Load token.json/env token, refresh it, or run Desktop OAuth."""
-    # Unattended GitHub Actions / CI mode. Both variables contain complete JSON
-    # documents (not paths/secrets-file names). This path NEVER reads token.json
-    # or client_secret.json, NEVER saves files, and NEVER opens a browser.
-    if _env_oauth("BLOGGER_TOKEN_JSON") and _env_oauth("BLOGGER_CLIENT_SECRET_JSON"):
-        return _credentials_from_json_env()
+    # Unattended GitHub Actions / CI mode needs only BLOGGER_TOKEN_JSON, which
+    # contains the complete token.json document (not a path or partial JSON).
+    # This path NEVER reads token.json or client_secret.json, NEVER saves files,
+    # and NEVER opens a browser.
+    if _env_oauth("BLOGGER_TOKEN_JSON"):
+        return _credentials_from_token_json_env()
+
+    in_github_actions = _env_oauth("GITHUB_ACTIONS").lower() == "true"
+    if in_github_actions:
+        raise RuntimeError(_REGENERATE_TOKEN_MESSAGE)
 
     credentials: Credentials | None = None
 

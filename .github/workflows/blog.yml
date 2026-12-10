@@ -36,7 +36,6 @@ jobs:
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       BLOG_ID: ${{ secrets.BLOG_ID }}
       BLOGGER_TOKEN_JSON: ${{ secrets.BLOGGER_TOKEN_JSON }}
-      BLOGGER_CLIENT_SECRET_JSON: ${{ secrets.BLOGGER_CLIENT_SECRET_JSON }}
 
       # Optional configuration (blank values use project defaults where supported)
       GROQ_MODEL: ${{ secrets.GROQ_MODEL }}

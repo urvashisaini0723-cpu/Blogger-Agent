@@ -231,8 +231,7 @@ Under **Settings → Secrets and variables → Actions**, add:
 - `GROQ_API_KEY` — Groq API key
 - `PIXABAY_API_KEY` — Pixabay API key (omit only if no images are wanted)
 - `BLOG_ID` — Blogger blog ID
-- `BLOGGER_TOKEN_JSON` — **complete contents** of local `token.json`, including refresh token + correct Blogger scope
-- `BLOGGER_CLIENT_SECRET_JSON` — **complete contents** of local `client_secret.json`, type **Desktop app**
+- `BLOGGER_TOKEN_JSON` — **complete contents** of local `token.json`, including `refresh_token`, `client_id`, `client_secret`, `token_uri`, and `scopes`; it must contain `https://www.googleapis.com/auth/blogger`
 
 **Optional configuration**
 
@@ -270,7 +269,7 @@ schedule:
 - `used_images.json` stores Pixabay image IDs; up to 10 candidates are checked, already-used IDs are skipped, and the best unused tag match is selected.
 - A `concurrency` lock prevents simultaneous runs; `cancel-in-progress: false` queues rather than cancelling.
 - After success, updated `used_topics.json` + `used_images.json` are committed with message `update used topics [skip ci]`, only if changed.
-- OAuth uses `BLOGGER_TOKEN_JSON` + `BLOGGER_CLIENT_SECRET_JSON`; access tokens auto-refresh in memory. No browser, `client_secret.json`, or `token.json` is needed in GitHub. Local file-based OAuth still works when those env vars are absent.
+- OAuth uses only `BLOGGER_TOKEN_JSON` in GitHub; access tokens auto-refresh in memory. No `BLOGGER_CLIENT_SECRET_JSON`, browser, `client_secret.json`, or committed `token.json` is needed in GitHub. Local file-based OAuth still works when `BLOGGER_TOKEN_JSON` is absent.
 - Scheduled runs need Blogger API enabled, OAuth consent/scope `https://www.googleapis.com/auth/blogger`, and permission to post to `BLOG_ID`.
 
 ## Safety / troubleshooting
