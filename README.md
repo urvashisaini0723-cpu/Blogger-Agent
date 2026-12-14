@@ -1,8 +1,8 @@
 # Blogger Agent
 
-A simple local Python project that writes **one original Hinglish blog post per day** and publishes it to **Blogger**.
+A simple local Python project that writes **original Hinglish blog posts** and publishes them to **Blogger**. The included GitHub workflow posts **three times a week: Monday, Wednesday, and Friday at 8:00 AM IST**.
 
-The daily pipeline is:
+The pipeline is:
 
 1. Find a fresh topic related to **AI tools, technology news, and student career tips for an Indian audience**.
 2. Write a 700-1000 word, SEO-friendly post with a Hinglish title, intro, 4-6 H2 sections, practical tips/examples, 2-3 question FAQ, conclusion + call to action, 3-5 labels, and an English image keyword.
@@ -189,16 +189,15 @@ output/YYYY-MM-DD-HHMMSS-your-title.html
 
 The saved HTML includes the optional Pixabay image block. Blogger receives the same HTML content. Every run prints timestamped logs. On Blogger success it prints the final post URL if Blogger returns one.
 
-## Schedule two posts per day locally
+## Schedule three posts per week (Mon/Wed/Fri)
 
 With your virtual environment activated, run `python main.py`. For automatic scheduling, use your OS scheduler, or use the included GitHub Actions workflow.
 
-GitHub Actions schedules use **UTC**. The included workflow schedules **morning + evening in IST**:
+GitHub Actions schedules use **UTC**. The included workflow posts **three times a week at 08:00 AM IST**:
 
-- `30 2 * * *` — 08:00 AM IST
-- `30 13 * * *` — 07:00 PM IST
+- `30 2 * * 1,3,5` — Monday, Wednesday, Friday at 08:00 AM IST
 
-**Morning:** tech/AI news. **Evening:** student career tips or free AI tools. A different fresh topic is required every run; exact + similar titles in the last 30 are rejected. Posts are always `--publish` unless a CLI flag overrides `POST_MODE`.
+Scheduled runs use the **morning** topic set (tech/AI news). A different fresh topic is required every run; exact + similar titles in the last 30 are rejected. Posts are always `--publish` unless a CLI flag overrides `POST_MODE`.
 
 ## GitHub Actions: unattended
 
@@ -243,8 +242,8 @@ Under **Settings → Secrets and variables → Actions**, add:
 
 ### 4. Modes
 
-- Scheduled runs: `POST_MODE=publish`; one **published** post per run, two per day.
-- **Actions → Blogger Agent - Morning + Evening → Run workflow**: no mode choice; manual runs also `POST_MODE=publish`.
+- Scheduled runs: `POST_MODE=publish`; one **published** post per run, three per week (Mon/Wed/Fri).
+- **Actions → Blogger Agent - Mon Wed Fri 8 AM IST → Run workflow**: no mode choice; manual runs also `POST_MODE=publish`.
 - Every scheduled or manually triggered GitHub run **publishes publicly**; it never creates a Blogger draft.
 - Local CLI separately supports `--publish`, `--draft`, `--dry-run`, or `POST_MODE=publish|draft`; explicit CLI mode wins. `--dry-run` creates local output only and does not call Blogger or change used history.
 
@@ -252,11 +251,11 @@ Under **Settings → Secrets and variables → Actions**, add:
 
 ```yaml
 schedule:
-  - cron: "30 2 * * *"   # 8:00 AM IST
-  - cron: "30 13 * * *"  # 7:00 PM IST
+  # 02:30 UTC = 8:00 AM IST, Monday / Wednesday / Friday.
+  - cron: "30 2 * * 1,3,5"
 ```
 
-**Morning** posts are tech/AI news. **Evening** posts are student career tips or free AI tools. Time slot can be explicitly set with `TIME_SLOT=morning|evening`; otherwise it is inferred from UTC time.
+Scheduled runs use the **morning** topic set (tech/AI news). Time slot can be explicitly set with `TIME_SLOT=morning|evening` for local/manual runs; otherwise it is inferred from UTC time.
 
 ### Safety + persistence
 
@@ -300,5 +299,5 @@ output/               Generated HTML (not required in git)
 requirements.txt      Python dependencies
 .env.example          Safe template for private .env
 .gitignore            Excludes secrets, token, venv, generated output
-.github/workflows/blog.yml  Morning + evening scheduled GitHub Actions workflow
+.github/workflows/blog.yml  Mon/Wed/Fri 8 AM IST scheduled GitHub Actions workflow
 ```

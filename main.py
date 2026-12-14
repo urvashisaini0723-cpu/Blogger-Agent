@@ -1,6 +1,6 @@
 """Blogger Agent entry point.
 
-Run one daily post:
+Run one blog post:
     python main.py
 
 Safe local test (no Blogger post; generated HTML is saved in output/):
@@ -188,7 +188,7 @@ def _resolve_mode(args: argparse.Namespace) -> str:
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Create and publish one daily Hinglish blog post."
+        description="Create and publish one Hinglish blog post."
     )
     parser.add_argument(
         "--dry-run",

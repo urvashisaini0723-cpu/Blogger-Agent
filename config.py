@@ -140,7 +140,8 @@ NICHE_SEARCH_TERMS: list[str] = [
     "coding jobs internships India",
 ]
 
-# Two scheduled slots. Edit these lists in this file; matching is case-insensitive.
+# Topic keyword pools for morning (tech/AI) and evening (career) runs.
+# Edit these lists in this file; matching is case-insensitive.
 MORNING_KEYWORDS: list[str] = [
     "AI", "artificial intelligence", "AI tools", "ChatGPT", "Gemini", "Claude",
     "machine learning", "automation", "tech", "technology", "technology news",
