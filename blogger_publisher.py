@@ -147,7 +147,13 @@ def _run_oauth_flow() -> Credentials:
             "Keep secrets private."
         )
 
-    return flow.run_local_server(port=0, open_browser=True)
+    return flow.run_local_server(
+        port=0,
+        open_browser=True,
+        # Always force a fresh refresh token during reauthorization.
+        access_type="offline",
+        prompt="consent",
+    )
 
 
 def _load_credentials() -> Credentials:
