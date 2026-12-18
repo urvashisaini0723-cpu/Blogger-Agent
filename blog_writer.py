@@ -1,12 +1,12 @@
-"""Generate an original 700-1000 word Hinglish blog post with Groq.
+"""Generate an original 700-1000 word English blog post with Groq.
 
 The model returns structured JSON. This module validates that JSON, renders
 clean HTML itself (p / h2 / ul / li), removes markdown formatting, rejects
 Devanagari script, and retries malformed or incomplete responses.
 
-Hinglish means Hindi words written in Roman/English script mixed with English;
-it does NOT mean Devanagari Hindi. Original, general content is requested; no
-facts, statistics, quotes, or article wording should be invented or copied.
+All posts are written in clear English only (no Hinglish and no Hindi script).
+Original, general content is requested; no facts, statistics, quotes, or
+article wording should be invented or copied.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from __future__ import annotations
 import html
 import json
 import logging
-import os
 import re
 import time
 from dataclasses import dataclass
@@ -142,7 +141,7 @@ def _call_groq(prompt: str, settings: Settings) -> str:
         raise RuntimeError("GROQ_MODEL is missing. Add a model name to .env.")
 
     system_message = (
-        "You are a careful Hinglish writer. Follow the requested "
+        "You are a careful English writer. Follow the requested "
         "JSON schema exactly. Respond with valid JSON only."
     )
     prompt_text = prompt
@@ -451,7 +450,9 @@ def _render_html(data: dict[str, Any]) -> BlogPost:
     human_text = html.unescape(re.sub(r"<[^>]+>", " ", html_body))
     generated_text = "\n".join([title, human_text, *labels, image_keyword])
     if DEVANAGARI_RE.search(generated_text):
-        raise ValueError("Output contains Devanagari; Hinglish must use Roman script only")
+        raise ValueError(
+            "Output contains Devanagari; English posts must use English/Latin script only"
+        )
     if re.search(r"(?m)^\s*#{1,6}\s+", html_body):
         raise ValueError("Markdown heading found in output")
     if "```" in html_body:
@@ -484,14 +485,13 @@ def _topic_parts(topic: Any) -> dict[str, str]:
 
 def _make_prompt(topic: Any, niche: str, correction: str = "") -> str:
     details = _topic_parts(topic)
-    requested_language = (os.getenv("BLOG_LANGUAGE") or os.getenv("LANGUAGE") or "Hinglish").strip()
     topic_title = details["title"] or "Fresh topic in the niche"
     inspiration = details["snippet"] or "No extra article text; choose a practical original angle."
     source = details["source"] or "Trending topic"
     published = details["published"] or "Unknown"
 
     prompt = f"""
-Write one complete original blog post in HINGLISH for an Indian audience.
+Write one complete original blog post in clear, natural ENGLISH for an Indian audience.
 
 Niche: {niche}
 Audience: young Indians, especially students, who want clear practical help.
@@ -502,15 +502,15 @@ Trending date (if known): {published}
 Short inspiration snippet (DO NOT copy any wording): {inspiration[:1200]}
 
 LANGUAGE:
-- Requested BLOG_LANGUAGE setting: {requested_language}
-- For this project, Hinglish means Hindi words written in Roman/English script mixed with English.
-- Do NOT use Devanagari/Hindi script. Only Roman letters, numbers, punctuation.
+- Write the entire post in ENGLISH only.
+- Do NOT write in Hinglish or Hindi, and do NOT mix Hindi words into English sentences.
+- Do NOT use Devanagari/Hindi script. Use only English words, Latin letters, numbers, and punctuation.
 - Friendly, simple, conversational, human-sounding tone.
-- Example style: "Aaj ke time mein AI tools ne students ki life kaafi easy bana di hai."
-- Keep English technical words where natural. Do not make every sentence Hindi or English only.
+- Keep technical terms in English where natural.
+- Example style: "AI tools can make everyday study and work easier for students."
 
 CONTENT:
-- Catchy, search-friendly Hinglish title.
+- Catchy, search-friendly English title.
 - Short intro that naturally mentions the main niche/search keyword.
 - 4-6 scannable H2 sections. Include practical tips or examples and answer
   likely student questions. Use relevant keywords naturally, never stuff them.
@@ -525,26 +525,26 @@ CONTENT:
   <h1>, no <h3>, no tables, no links, no bold/italic, no raw HTML inside text.
   The FAQ heading can be <h2>FAQ</h2>; conclusion heading can be
   <h2>Conclusion</h2>. Questions/answers can use plain <p> tags.
-- Return 3-5 short labels/tags.
+- Return 3-5 short English labels/tags.
 - Return ONE short ENGLISH image keyword or phrase for Pixabay landscape photos.
 
 RETURN ONLY VALID JSON. No commentary, no markdown fences. Schema:
 {{
-  "title": "Catchy Hinglish title",
-  "intro": "One short intro paragraph in Hinglish.",
+  "title": "Catchy English title",
+  "intro": "One short intro paragraph in English.",
   "sections": [
     {{
-      "heading": "H2 heading in Hinglish",
-      "paragraphs": ["Paragraph in Hinglish.", "Another paragraph if useful."],
-      "bullets": ["Practical tip in Hinglish", "Another tip in Hinglish"]
+      "heading": "H2 heading in English",
+      "paragraphs": ["Paragraph in English.", "Another paragraph if useful."],
+      "bullets": ["Practical tip in English", "Another tip in English"]
     }}
   ],
   "faq": [
-    {{"question": "Question in Hinglish?", "answer": "Answer in Hinglish."}},
-    {{"question": "Question in Hinglish?", "answer": "Answer in Hinglish."}}
+    {{"question": "Question in English?", "answer": "Answer in English."}},
+    {{"question": "Question in English?", "answer": "Answer in English."}}
   ],
-  "conclusion": "Short conclusion in Hinglish.",
-  "call_to_action": "Friendly call to action in Hinglish.",
+  "conclusion": "Short conclusion in English.",
+  "call_to_action": "Friendly call to action in English.",
   "labels": ["AI tools", "Student career", "Technology"],
   "image_keyword": "student using laptop"
 }}
@@ -565,7 +565,7 @@ strings; provide plain text and let the program render safe HTML.
 # ---------------------------------------------------------------------------
 
 def write_blog(topic: Any, niche: str | None = None) -> BlogPost:
-    """Generate, validate, render, and return one complete Hinglish blog post."""
+    """Generate, validate, render, and return one complete English blog post."""
     settings = get_settings()
     niche = (niche or settings.niche).strip()
     correction = ""
@@ -655,11 +655,12 @@ def revise_blog(
 REVISION MODE:
 You are revising an existing draft, not starting completely unrelated content.
 Read the previous draft and extra instructions carefully. Preserve accurate,
-relevant content, manual edits, originality, Hinglish style, and all required
+relevant content, manual edits, originality, English style, and all required
 structure unless an extra instruction asks you to change it. Apply the extra
 instructions precisely. Do not add invented facts or statistics. Examples such
 as "make it simpler", "add FAQ", or "shorter" should change style/length while
-keeping the post useful. Keep no Devanagari. Return corrected JSON only.
+keeping the post useful. Keep the entire post in English. Do not use Hinglish,
+Hindi, or Devanagari script. Return corrected JSON only.
 
 PREVIOUS DRAFT:
 Title: {previous_title}

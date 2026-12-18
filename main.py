@@ -100,7 +100,7 @@ def run(dry_run: bool = False) -> Path:
         raise RuntimeError("Topic finding returned an empty title.")
     logger.info("Topic selected: %s", topic.title)
 
-    # 2. Write original Hinglish title + HTML body + labels + image keyword.
+    # 2. Write original English title + HTML body + labels + image keyword.
     post: BlogPost = write_blog(topic)
     if not post.title.strip():
         raise RuntimeError("Groq returned an empty blog title.")
@@ -177,7 +177,7 @@ def run(dry_run: bool = False) -> Path:
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Create and send one Hinglish blog post to Blogger via Gmail."
+        description="Create and send one English blog post to Blogger via Gmail."
     )
     parser.add_argument(
         "--dry-run",

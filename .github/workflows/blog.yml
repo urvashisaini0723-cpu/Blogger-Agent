@@ -42,7 +42,6 @@ jobs:
       GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
       GOOGLE_CX: ${{ secrets.GOOGLE_CX }}
       NICHE: ${{ secrets.NICHE }}
-      BLOG_LANGUAGE: ${{ secrets.BLOG_LANGUAGE }}
       TREND_REGION: ${{ secrets.TREND_REGION }}
       AUTHOR_NAME: ${{ secrets.AUTHOR_NAME }}
       PORTFOLIO_URL: ${{ secrets.PORTFOLIO_URL }}

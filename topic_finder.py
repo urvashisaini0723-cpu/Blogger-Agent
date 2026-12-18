@@ -712,7 +712,7 @@ Morning slot = tech/AI news. Evening slot = student career tips or free AI tools
 Prefer something practical, original, and useful today.
 Do not suggest any topic already used, or anything too similar to any recently
 used title. Return only a short title, no markdown, no explanation, no Devanagari.
-The eventual article will be in Hinglish, but this topic can be simple English.
+The eventual article will be in English, so this topic title must also be in simple English.
 
 Last 30 used topics to avoid:
 {avoid}

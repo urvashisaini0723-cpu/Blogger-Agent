@@ -9,7 +9,6 @@ Gmail-SMTP publishing, labels, and topic-history modules.
 
 from __future__ import annotations
 
-import os
 import re
 from typing import Any
 
@@ -228,11 +227,10 @@ def main() -> None:
     settings = get_settings()
 
     st.title("Blogger Agent")
-    st.caption("Generate, review, edit, revise, and send one Hinglish blog post.")
+    st.caption("Generate, review, edit, revise, and send one English blog post.")
 
-    # Display setting from .env. Current renderer targets Hinglish.
-    language = (os.getenv("BLOG_LANGUAGE") or os.getenv("LANGUAGE") or "Hinglish").strip()
-    _render_sidebar(settings.niche, language)
+    # The blog writer is fixed to English so posts never switch to Hinglish.
+    _render_sidebar(settings.niche, "English")
 
     st.subheader("1. Choose a topic")
 
@@ -270,7 +268,7 @@ def main() -> None:
     generate_clicked = st.button("Generate blog", type="primary")
     if generate_clicked:
         try:
-            with st.spinner("Finding inspiration, writing Hinglish, and fetching an image..."):
+            with st.spinner("Finding inspiration, writing in English, and fetching an image..."):
                 topic = _topic_to_use()
                 post = write_blog(topic, niche=settings.niche)
                 _set_generated(post, topic)

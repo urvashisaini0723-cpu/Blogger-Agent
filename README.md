@@ -1,13 +1,13 @@
 # Blogger Agent
 
-A Python project that writes **original Hinglish blog posts** and publishes them to **Blogger** through **Gmail SMTP + Blogger Mail-to-Blogger**. The included GitHub Actions workflow posts **once every day at 9:00 AM IST**, even when your laptop is off.
+A Python project that writes **original English blog posts** and publishes them to **Blogger** through **Gmail SMTP + Blogger Mail-to-Blogger**. The included GitHub Actions workflow posts **once every day at 9:00 AM IST**, even when your laptop is off.
 
 **No Blogger API, OAuth, refresh token, `token.json`, or `client_secret.json` is used anymore.**
 
 ## Pipeline
 
 1. Find a fresh topic related to **AI tools, technology news, and student career tips for an Indian audience**, avoiding repeats from `posted_topics.json`.
-2. Write a 700-1000 word Hinglish post with a title, intro, H2 sections, practical tips, FAQ, conclusion, labels, and an English image keyword using Groq.
+2. Write a 700-1000 word **English** post with a title, intro, H2 sections, practical tips, FAQ, conclusion, labels, and an English image keyword using Groq.
 3. Fetch an optional relevant landscape image from **Pixabay** and insert it at the top with an `<img>` tag + `Image from Pixabay` credit.
 4. Add the author + portfolio footer to every other post.
 5. Save the final HTML locally in `output/`.
@@ -16,7 +16,7 @@ A Python project that writes **original Hinglish blog posts** and publishes them
    - **HTML email body** = blog post content, including the `<img>` tag
 7. Save the topic in `posted_topics.json` only after Gmail accepts the email.
 
-**Hinglish** means Hindi words written in Roman/English script mixed with English. Trending stories are inspiration only; content is original.
+**Language:** Every post is written in clear English only — no Hinglish, no Hindi words mixed into English sentences, and no Devanagari script. Trending stories are inspiration only; content is original.
 
 ## How Mail-to-Blogger works
 
@@ -91,8 +91,6 @@ GMAIL_APP_PASSWORD=your_16_char_app_password
 BLOGGER_EMAIL=yourname.secretword@blogger.com
 
 NICHE=AI tools, technology news, student career tips for an Indian audience
-BLOG_LANGUAGE=Hinglish
-LANGUAGE=Hinglish
 TREND_REGION=IN
 
 # Optional Google Custom Search fallback
@@ -176,7 +174,6 @@ Go to **GitHub repo → Settings → Secrets and variables → Actions → New r
 - `PIXABAY_API_KEY` — for images; without it posts are sent without an image
 - `GROQ_MODEL` — blank uses project default `openai/gpt-oss-120b`
 - `NICHE` — blog niche; blank uses project default
-- `BLOG_LANGUAGE` — `Hinglish`
 - `TREND_REGION` — default `IN`
 - `GOOGLE_API_KEY` + `GOOGLE_CX` — optional Google Custom Search fallback
 - `AUTHOR_NAME` — default `Urvashi`
@@ -292,7 +289,7 @@ app.py                      Optional Streamlit local interface
 main.py                     Entry point; --dry-run / --check-email / publish
 config.py                   .env loading, settings, keyword pools
 topic_finder.py             RSS/search discovery, similarity checks, topic history
-blog_writer.py              Groq prompt, JSON validation, Hinglish HTML
+blog_writer.py              Groq prompt, JSON validation, English HTML
 image_fetcher.py            Pixabay image fetch + attribution + used image IDs
 email_publisher.py          Gmail SMTP (SMTP_SSL 465) -> Blogger Mail-to-Blogger
 posted_topics.json          Record of posted topics (committed by workflow)
