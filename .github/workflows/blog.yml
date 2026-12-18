@@ -32,6 +32,7 @@ jobs:
     env:
       # Required secrets
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
       GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
       GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
       BLOGGER_EMAIL: ${{ secrets.BLOGGER_EMAIL }}
@@ -67,7 +68,7 @@ jobs:
       - name: Check required secrets
         run: |
           missing=0
-          for name in GROQ_API_KEY GMAIL_ADDRESS GMAIL_APP_PASSWORD BLOGGER_EMAIL; do
+          for name in GROQ_API_KEY SERPAPI_API_KEY GMAIL_ADDRESS GMAIL_APP_PASSWORD BLOGGER_EMAIL; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing required secret: $name"
               missing=1

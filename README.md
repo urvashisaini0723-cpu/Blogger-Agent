@@ -6,7 +6,7 @@ A Python project that writes **original English blog posts** and publishes them 
 
 ## Pipeline
 
-1. Find a fresh topic related to **AI tools, technology news, and student career tips for an Indian audience**, avoiding repeats from `posted_topics.json`.
+1. Find a fresh topic related to **AI tools, technology news, and student career tips for an Indian audience**, avoiding repeats from `posted_topics.json`. Trending topics come from **SerpAPI Google Trends Trending Now** first, with RSS feeds as fallback.
 2. Write a 700-1000 word **English** post with a title, intro, H2 sections, practical tips, FAQ, conclusion, labels, and an English image keyword using Groq.
 3. Fetch an optional relevant landscape image from **Pixabay** and insert it at the top with an `<img>` tag + `Image from Pixabay` credit.
 4. Add the author + portfolio footer to every other post.
@@ -39,6 +39,7 @@ When Gmail sends an email to that address, Blogger creates a post automatically:
 - A Gmail account with **2-Step Verification** and a **Gmail App Password**
 - A Blogger blog with its **Mail-to-Blogger** address
 - Groq API key and model name
+- SerpAPI key for Google Trends Trending Now topics (RSS fallback works if SerpAPI fails)
 - Optional: Pixabay API key for images
 - Optional: Google Custom Search API key + CX for topic search
 
@@ -84,6 +85,7 @@ Fill in `.env`:
 ```dotenv
 GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=openai/gpt-oss-120b
+SERPAPI_API_KEY=your_serpapi_key
 PIXABAY_API_KEY=your_pixabay_key_optional
 
 GMAIL_ADDRESS=you@gmail.com
@@ -168,6 +170,7 @@ Go to **GitHub repo → Settings → Secrets and variables → Actions → New r
 - `GMAIL_APP_PASSWORD` — 16-character Gmail App Password
 - `BLOGGER_EMAIL` — private Blogger Mail-to-Blogger address
 - `GROQ_API_KEY` — Groq API key
+- `SERPAPI_API_KEY` — SerpAPI key for Google Trends Trending Now topics
 
 **Optional**
 
@@ -268,6 +271,7 @@ The UI always sends immediately via Gmail; Blogger drafts are not available thro
   - Check Gmail's **Sent** folder to confirm the email went out.
   - Wait a few minutes; Blogger sometimes delays email publishing.
 - **`GROQ_API_KEY is missing`** or **`GROQ_API_KEY` model errors**: check the key/model in `.env` or GitHub secrets.
+- **SerpAPI fails**: the script logs a clear warning (API key is redacted) and continues with Google Trends/Google News RSS. Check `SERPAPI_API_KEY` and your SerpAPI plan/quota.
 - **No image in the post**: check `PIXABAY_API_KEY`; the post is still sent without an image.
 - **No fresh topic**: all matching trending stories may already be used. Broaden `NICHE_KEYWORDS` / slot keywords in `config.py` or wait for fresh news.
 - **Weak content rejected**: content under 500 readable words is never sent. Groq retries malformed/short output automatically.

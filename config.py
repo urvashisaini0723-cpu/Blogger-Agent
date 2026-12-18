@@ -173,6 +173,7 @@ class Settings:
     gmail_address: str = ""
     gmail_app_password: str = ""
     blogger_email: str = ""
+    serpapi_api_key: str = ""
     google_api_key: str = ""
     google_cx: str = ""
 
@@ -193,6 +194,7 @@ def get_settings() -> Settings:
         gmail_address=_env("GMAIL_ADDRESS"),
         gmail_app_password=_env("GMAIL_APP_PASSWORD"),
         blogger_email=_env("BLOGGER_EMAIL"),
+        serpapi_api_key=_env("SERPAPI_API_KEY"),
         google_api_key=_env("GOOGLE_API_KEY"),
         google_cx=_env("GOOGLE_CX"),
     )

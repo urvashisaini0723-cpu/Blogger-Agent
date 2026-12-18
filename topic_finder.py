@@ -1,6 +1,7 @@
 """Find one fresh, niche-related topic for today's blog post.
 
-Sources (no API key required):
+Primary trending sources:
+  * SerpAPI Google Trends Trending Now (when SERPAPI_API_KEY is set)
   * Google Trends daily trending RSS for India (geo=IN)
   * Google News RSS for India in English and Hindi
 
@@ -28,6 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
+from urllib.parse import quote_plus
 
 import requests
 
@@ -51,6 +53,7 @@ GOOGLE_NEWS_HI_RSS = "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi"
 GOOGLE_NEWS_SEARCH_RSS = "https://news.google.com/rss/search"
 GOOGLE_CUSTOM_SEARCH_URL = "https://www.googleapis.com/customsearch/v1"
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+SERPAPI_SEARCH_URL = "https://serpapi.com/search.json"
 
 RSS_HEADERS = {
     "User-Agent": "BloggerAgent/1.0 (daily personal blog; RSS reader)",
@@ -798,11 +801,144 @@ def _trend_region() -> str:
     return ((os.getenv("TREND_REGION") or "IN").strip().upper() or "IN")
 
 
+def _redact_secret(text: str, secret: str) -> str:
+    """Keep API keys out of logs and error messages."""
+    if secret:
+        text = text.replace(secret, "***")
+    return text
+
+
+def _parse_serpapi_trending(data: dict[str, Any], region: str) -> list[Topic]:
+    """Convert SerpAPI Google Trends Trending Now results into Topic objects."""
+    raw_items = data.get("trending_searches")
+    if not isinstance(raw_items, list):
+        return []
+
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    topics: list[Topic] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        query = _clean_headline(str(item.get("query") or ""))
+        if not query:
+            continue
+        # Skip fully non-Latin queries (Hindi/Telugu etc.); the blog is English.
+        if not re.search(r"[A-Za-z]", query):
+            continue
+        key = _normalize_topic(query)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+
+        categories: list[str] = []
+        for category in item.get("categories") or []:
+            if isinstance(category, dict) and category.get("name"):
+                categories.append(str(category["name"]))
+        snippet_parts: list[str] = []
+        if item.get("search_volume") is not None:
+            snippet_parts.append(f"Search volume: {item['search_volume']}")
+        if item.get("increase_percentage") is not None:
+            snippet_parts.append(f"Increase: {item['increase_percentage']}%")
+        if categories:
+            snippet_parts.append("Categories: " + ", ".join(categories))
+        snippet = "; ".join(snippet_parts)[:700]
+
+        topics.append(
+            Topic(
+                title=query,
+                source="Google Trends (SerpAPI)",
+                url=(
+                    "https://trends.google.com/trends/explore"
+                    f"?geo={quote_plus(region)}&q={quote_plus(query)}"
+                ),
+                published=now_iso,
+                snippet=snippet,
+            )
+        )
+    return topics
+
+
+def _fetch_serpapi_trending(settings: Settings) -> list[Topic]:
+    """Fetch current Google Trends trending searches for the configured region."""
+    api_key = (settings.serpapi_api_key or "").strip()
+    if not api_key:
+        logger.info("SERPAPI_API_KEY is not set; skipping SerpAPI trending topics.")
+        return []
+
+    region = _trend_region()
+    params = {
+        "engine": "google_trends_trending_now",
+        "geo": region,
+        "hl": "en",
+        "hours": "24",
+        "api_key": api_key,
+    }
+    headers = {
+        "User-Agent": "BloggerAgent/1.0 (trending topic finder)",
+        "Accept": "application/json",
+    }
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        try:
+            response = requests.get(
+                SERPAPI_SEARCH_URL,
+                params=params,
+                headers=headers,
+                timeout=25,
+            )
+            if response.status_code >= 400:
+                body = _redact_secret(response.text[:300], api_key)
+                message = f"HTTP {response.status_code}: {body}"
+                if 400 <= response.status_code < 500 and response.status_code != 429:
+                    logger.warning("SerpAPI trending request failed: %s", message)
+                    return []
+                raise RuntimeError(message)
+
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("SerpAPI returned non-object JSON")
+            if data.get("error"):
+                logger.warning(
+                    "SerpAPI trending error: %s",
+                    _redact_secret(str(data["error"]), api_key),
+                )
+                return []
+
+            topics = _parse_serpapi_trending(data, region)
+            logger.info(
+                "SerpAPI Google Trends returned %s trending search(es) for %s.",
+                len(topics),
+                region,
+            )
+            return topics
+        except Exception as exc:
+            message = _redact_secret(str(exc), api_key)
+            if attempt == attempts:
+                logger.warning("SerpAPI trending topics failed: %s", message)
+                return []
+            wait_seconds = 1.5 * attempt
+            logger.warning(
+                "SerpAPI trending request failed (attempt %s/%s): %s; retrying in %.1fs",
+                attempt,
+                attempts,
+                message,
+                wait_seconds,
+            )
+            time.sleep(wait_seconds)
+    return []
+
+
 def _fetch_trending_candidates() -> list[Topic]:
-    """Fetch Google Trends + Google News (English/Hindi); tolerate bad feeds."""
+    """Fetch SerpAPI trends + Google Trends/News (English/Hindi); tolerate bad feeds."""
+    settings = get_settings()
     region = _trend_region()
     hl = "en-IN" if region == "IN" else "en-US"
     trending: list[Topic] = []
+
+    # SerpAPI Google Trends Trending Now is checked first. Its topics get the
+    # current timestamp so matching SerpAPI trends are preferred over RSS items.
+    trending.extend(_fetch_serpapi_trending(settings))
     trending.extend(
         _fetch_rss(
             f"https://trends.google.com/trending/rss?geo={region}",
