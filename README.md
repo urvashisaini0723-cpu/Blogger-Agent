@@ -146,6 +146,7 @@ GOOGLE_CX=
 9. Run `python main.py --draft`.
 10. A browser opens on first run. Sign in with the Google account that owns/admins the Blogger blog and approve access.
 11. OAuth tokens are saved in `token.json`. Access tokens refresh automatically; keep `client_secret.json` and `token.json` private.
+    **Important:** if the Google Cloud OAuth consent screen is left in **Testing** mode, Google expires refresh tokens after **7 days**, causing scheduled runs to fail with `invalid_grant`. Set the consent screen publishing status to **In production** (or reauthorize every week). Also update the GitHub secret `BLOGGER_TOKEN_JSON` whenever `token.json` is regenerated.
 
 ### Optional: use an existing OAuth refresh token
 

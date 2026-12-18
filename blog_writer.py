@@ -31,6 +31,14 @@ MAX_ATTEMPTS = 3  # Content correction attempts.
 API_MAX_ATTEMPTS = 4  # Transient Groq API retry attempts.
 MIN_WORDS = 700
 MAX_WORDS = 1000
+# Keep prompt + max_tokens small enough that two attempts can fit inside
+# Groq's lower-tier 8,000 tokens-per-minute limit.
+GROQ_MAX_TOKENS = 2600
+
+# Remaining token budget reported by Groq's rate-limit headers for the last
+# response. Used to pause before the next call when another retry is needed.
+_rate_limit_remaining: int | None = None
+_rate_limit_reset_at: float = 0.0
 
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 
@@ -48,20 +56,83 @@ class BlogPost:
 # Groq API
 # ---------------------------------------------------------------------------
 
+def _parse_reset_seconds(value: str | None) -> float | None:
+    """Parse Groq duration headers such as '26.797s' or '1m26.797s'."""
+    if not value:
+        return None
+    text = str(value).strip().lower()
+    total = 0.0
+    matched = False
+    units = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
+    for number, unit in re.findall(r"(\d+(?:\.\d+)?)(ms|s|m|h)", text):
+        matched = True
+        total += float(number) * units[unit]
+    if matched:
+        return total
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _update_rate_limit_headers(headers: Any) -> None:
+    """Remember Groq's remaining token budget and reset time."""
+    global _rate_limit_remaining, _rate_limit_reset_at
+    remaining = headers.get("x-ratelimit-remaining-tokens")
+    reset = _parse_reset_seconds(headers.get("x-ratelimit-reset-tokens"))
+    if remaining is not None:
+        try:
+            _rate_limit_remaining = int(float(remaining))
+        except (TypeError, ValueError):
+            pass
+    if reset is not None:
+        _rate_limit_reset_at = time.monotonic() + reset
+
+
+def _wait_for_rate_limit(estimated_tokens: int) -> None:
+    """Wait for the token window to reset before another Groq call if needed."""
+    global _rate_limit_remaining
+    if _rate_limit_remaining is None or _rate_limit_remaining >= estimated_tokens:
+        return
+    wait_seconds = _rate_limit_reset_at - time.monotonic()
+    if wait_seconds > 0:
+        logger.info(
+            "Groq token budget low (%s remaining); waiting %.1fs for reset.",
+            _rate_limit_remaining,
+            wait_seconds + 0.5,
+        )
+        time.sleep(wait_seconds + 0.5)
+    _rate_limit_remaining = None
+
+
+def _estimate_tokens(text: str) -> int:
+    """Rough cheap estimate; no tokenizer dependency needed."""
+    return max(1, len(text) // 4)
+
+
 def _retry_delay(exc: requests.RequestException, attempt: int) -> float:
-    """Honor Retry-After when supplied; otherwise use capped exponential backoff."""
+    """Honor Retry-After/reset headers when supplied; otherwise use backoff."""
     if exc.response is not None:
+        candidates: list[float] = []
         retry_after = exc.response.headers.get("Retry-After")
         if retry_after:
             try:
-                return max(0.0, float(str(retry_after).strip()))
+                candidates.append(max(0.0, float(str(retry_after).strip())))
             except (TypeError, ValueError):
                 pass
+        reset = _parse_reset_seconds(
+            exc.response.headers.get("x-ratelimit-reset-tokens")
+        )
+        if reset is not None:
+            candidates.append(max(0.0, reset))
+        if candidates:
+            return min(120.0, max(candidates) + 0.5)
     return min(60.0, float(2**attempt))
 
 
 def _call_groq(prompt: str, settings: Settings) -> str:
     """Call Groq's OpenAI-compatible chat API and return message content."""
+    global _rate_limit_remaining
     if not settings.groq_api_key:
         raise RuntimeError(
             "GROQ_API_KEY is missing. Add it to .env before running. "
@@ -70,33 +141,41 @@ def _call_groq(prompt: str, settings: Settings) -> str:
     if not settings.groq_model:
         raise RuntimeError("GROQ_MODEL is missing. Add a model name to .env.")
 
+    system_message = (
+        "You are a careful Hinglish writer. Follow the requested "
+        "JSON schema exactly. Respond with valid JSON only."
+    )
+    prompt_text = prompt
     payload = {
         "model": settings.groq_model,
         "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "You are a careful Hinglish writer. Follow the requested "
-                    "JSON schema exactly. Respond with valid JSON only."
-                ),
-            },
-            {"role": "user", "content": prompt},
+            {"role": "system", "content": system_message},
+            {"role": "user", "content": prompt_text},
         ],
         "temperature": 0.7,
         # A 700-1000 word JSON article needs far fewer than 5000 output tokens;
         # avoid unnecessarily tripping token-per-minute rate limits.
-        "max_tokens": 3000,
+        "max_tokens": GROQ_MAX_TOKENS,
     }
+    # gpt-oss models spend tokens on hidden reasoning. Low effort keeps the
+    # answer inside max_tokens and avoids intermittent empty content.
+    if "gpt-oss" in settings.groq_model.lower():
+        payload["reasoning_effort"] = "low"
     headers = {
         "Authorization": f"Bearer {settings.groq_api_key}",
         "Content-Type": "application/json",
     }
+    estimated_tokens = (
+        _estimate_tokens(system_message) + _estimate_tokens(prompt_text) + GROQ_MAX_TOKENS
+    )
 
     for attempt in range(1, API_MAX_ATTEMPTS + 1):
+        _wait_for_rate_limit(estimated_tokens)
         try:
             response = requests.post(
                 GROQ_CHAT_URL, json=payload, headers=headers, timeout=90
             )
+            _update_rate_limit_headers(response.headers)
             response.raise_for_status()
             data = response.json()
             content = data["choices"][0]["message"]["content"]
@@ -121,20 +200,32 @@ def _call_groq(prompt: str, settings: Settings) -> str:
                 ) from exc
             wait_seconds = _retry_delay(exc, attempt)
             logger.warning(
-                "Groq network/server error (attempt %s/%s): %s; retrying in %ss",
+                "Groq network/server error (attempt %s/%s): %s; retrying in %.1fs",
                 attempt,
                 API_MAX_ATTEMPTS,
                 exc,
                 wait_seconds,
             )
             time.sleep(wait_seconds)
+            if status == 429:
+                _rate_limit_remaining = None
         except (KeyError, IndexError, TypeError, ValueError) as exc:
-            # A malformed API envelope is treated like a bad response; caller
-            # can retry. JSON validation of article content happens separately.
-            if attempt == MAX_ATTEMPTS:
-                raise ValueError(f"Unexpected Groq response shape: {exc}") from exc
-            logger.warning("Unexpected Groq response; retrying: %s", exc)
-            time.sleep(1.5 * attempt)
+            # A malformed/empty API response is retried; JSON validation of
+            # article content happens separately in write_blog.
+            if attempt == API_MAX_ATTEMPTS:
+                raise RuntimeError(
+                    f"Groq returned an unusable response after "
+                    f"{API_MAX_ATTEMPTS} attempts: {exc}"
+                ) from exc
+            wait_seconds = min(10.0, 1.5 * attempt)
+            logger.warning(
+                "Unexpected Groq response (attempt %s/%s); retrying in %.1fs: %s",
+                attempt,
+                API_MAX_ATTEMPTS,
+                wait_seconds,
+                exc,
+            )
+            time.sleep(wait_seconds)
 
     raise RuntimeError("Groq request failed")  # pragma: no cover
 
@@ -425,7 +516,7 @@ CONTENT:
   likely student questions. Use relevant keywords naturally, never stuff them.
 - A short FAQ with 2-3 questions.
 - Conclusion with a clear call to action.
-- 700-1000 words in total.
+- 700-1000 words in total (aim for 800-900 words).
 - Original content; use trending news only as inspiration. Do not copy article text.
 - Do NOT invent facts, statistics, quotes, dates, product capabilities, prices,
   rankings, research claims, or personal experiences. If unsure, stay general.

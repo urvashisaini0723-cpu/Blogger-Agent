@@ -36,6 +36,10 @@ jobs:
       # Scheduled and manually triggered runs always publish publicly.
       POST_MODE: publish
 
+      # The only schedule is Mon/Wed/Fri at 08:00 IST (morning topic slot).
+      # A delayed GitHub cron run must still select a morning topic.
+      TIME_SLOT: morning
+
       # Helpful diagnostics; schedule slot is otherwise inferred from UTC time.
       GITHUB_ACTIONS: "true"
 
