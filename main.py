@@ -1,20 +1,15 @@
 """Blogger Agent entry point.
 
-Run one blog post:
+Run one blog post and send it to Blogger via Gmail SMTP (Mail-to-Blogger):
     python main.py
 
-Safe local test (no Blogger post; generated HTML is saved in output/):
+Safe local test (no email sent; generated HTML is saved in output/):
     python main.py --dry-run
 
-Create an unpublished Blogger draft:
-    python main.py --draft
+Verify Gmail login without sending an email:
+    python main.py --check-email
 
-Publish publicly (same as no mode flag, or explicitly):
-    python main.py --publish
-
-Unattended GitHub mode:
-    POST_MODE=publish|draft  (CLI mode flags override POST_MODE)
-    --dry-run always wins and sends nothing to Blogger.
+GitHub Actions runs `python main.py` daily at 09:00 IST.
 """
 
 from __future__ import annotations
@@ -22,13 +17,11 @@ from __future__ import annotations
 import argparse
 import html
 import logging
-import os
 import re
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from blogger_publisher import publish_post
 from blog_writer import BlogPost, write_blog
 from config import (
     BASE_DIR,
@@ -37,6 +30,7 @@ from config import (
     PORTFOLIO_URL,
     get_settings,
 )
+from email_publisher import check_email_login, send_post
 from image_fetcher import add_image_to_html
 from topic_finder import (
     Topic,
@@ -88,11 +82,11 @@ def _save_html(title: str, html_body: str) -> Path:
     return output_path
 
 
-def run(dry_run: bool = False, draft: bool = False) -> Path:
+def run(dry_run: bool = False) -> Path:
     """Run the complete daily pipeline and return the saved HTML path."""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     settings = get_settings()
-    logger.info("Starting Blogger Agent; dry_run=%s draft=%s", dry_run, draft)
+    logger.info("Starting Blogger Agent; dry_run=%s", dry_run)
     logger.info("Niche: %s", settings.niche)
     logger.info("Project folder: %s", BASE_DIR)
 
@@ -100,7 +94,7 @@ def run(dry_run: bool = False, draft: bool = False) -> Path:
     logger.info("Schedule slot: %s", time_slot)
 
     # 1. Choose a fresh, not-too-similar topic; strict mode fails rather than
-    # silently inventing/repeating weak content. Slot controls morning/evening.
+    # silently inventing/repeating weak content.
     topic: Topic = find_topic(time_slot=time_slot, strict=True)
     if not topic.title.strip():
         raise RuntimeError("Topic finding returned an empty title.")
@@ -127,9 +121,14 @@ def run(dry_run: bool = False, draft: bool = False) -> Path:
     logger.info("Pixabay image keyword: %s", post.image_keyword)
 
     # 3. Add a relevant landscape image at the top. Failure is not fatal.
-    html_with_image = add_image_to_html(post.html_body, post.image_keyword)
+    # Dry runs must not consume/record a Pixabay image ID.
+    html_with_image = add_image_to_html(
+        post.html_body,
+        post.image_keyword,
+        record_used=not dry_run,
+    )
 
-    # 4. On every other post, add Urvashi + portfolio link at the very end.
+    # 4. On every other post, add author + portfolio link at the very end.
     include_portfolio = should_include_portfolio()
     html_final = _append_portfolio(html_with_image, include_portfolio)
     logger.info("Portfolio footer included: %s", include_portfolio)
@@ -141,69 +140,57 @@ def run(dry_run: bool = False, draft: bool = False) -> Path:
             f"minimum is {MIN_PUBLISH_WORDS}. Nothing was posted."
         )
 
-    # 5. Save every generated post locally, including dry runs and drafts.
+    # 5. Save every generated post locally, including dry runs.
     output_path = _save_html(post.title, html_final)
     logger.info("Saved generated HTML: %s", output_path)
 
     if dry_run:
-        logger.info("DRY RUN: no Blogger API call; nothing was posted.")
-        logger.info("Dry run leaves used_topics.json unchanged.")
+        logger.info("DRY RUN: no email sent; nothing was posted to Blogger.")
+        logger.info("Dry run leaves posted_topics.json unchanged.")
         return output_path
 
-    # 6. Publish or create draft. `publish_post` prints the final URL on success.
-    publish_post(
+    # 6. Send via Gmail SMTP to Blogger's Mail-to-Blogger address.
+    # Subject = title, HTML body = post content (including the <img> tag).
+    send_post(
         title=post.title,
         content=html_final,
         labels=post.labels,
-        draft=draft,
     )
 
-    # Record only after writing + optional Pixabay + Blogger all succeeded.
-    mark_topic_used(topic, portfolio_promo=include_portfolio, time_slot=time_slot)
-    logger.info("Successfully completed %s post.", "draft" if draft else "published")
+    # 7. Record the topic only after the email was accepted by Gmail.
+    try:
+        mark_topic_used(
+            topic,
+            portfolio_promo=include_portfolio,
+            time_slot=time_slot,
+        )
+        logger.info("Recorded posted topic in posted_topics.json.")
+    except Exception as exc:
+        # The post is already sent; failing the whole job here could cause a
+        # duplicate post on the next run. Make the problem very visible instead.
+        logger.error("Post was sent, but saving posted_topics.json failed: %s", exc)
+        logger.error("Add this topic manually to posted_topics.json: %s", topic.title)
+
+    logger.info("Successfully sent post to Blogger via Gmail.")
     return output_path
-
-
-def _resolve_mode(args: argparse.Namespace) -> str:
-    """CLI mode > POST_MODE; scheduled/manual GitHub runs default to publish."""
-    # Explicit command-line choice always wins, including accidental combinations.
-    if getattr(args, "dry_run", False):
-        return "dry-run"
-    if getattr(args, "draft", False):
-        return "draft"
-    if getattr(args, "publish", False):
-        return "publish"
-
-    requested = (os.getenv("POST_MODE") or "").strip().lower().replace("_", "-")
-
-    if not requested:
-        return "publish"
-    if requested in {"dry-run", "draft", "publish"}:
-        return requested
-    raise ValueError(
-        f"Invalid POST_MODE={requested!r}; use 'publish' or 'draft' "
-        "(local also supports 'dry-run')."
-    )
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Create and publish one Hinglish blog post."
+        description="Create and send one Hinglish blog post to Blogger via Gmail."
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Generate and save output/*.html; do NOT call Blogger or change topic history.",
+        help=(
+            "Generate and save output/*.html; do NOT send email or change "
+            "posted_topics.json."
+        ),
     )
     parser.add_argument(
-        "--draft",
+        "--check-email",
         action="store_true",
-        help="Create an unpublished Blogger draft instead of publishing publicly.",
-    )
-    parser.add_argument(
-        "--publish",
-        action="store_true",
-        help="Publish publicly; equivalent to no mode flag, but explicit.",
+        help="Log in to Gmail SMTP to verify credentials; do NOT send an email.",
     )
     return parser.parse_args(argv)
 
@@ -218,21 +205,29 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
-        mode = _resolve_mode(args)
+        if args.check_email:
+            check_email_login()
+            print("Gmail SMTP login successful. No email was sent.")
+            return 0
+
+        mode = "dry-run" if args.dry_run else "publish via Gmail"
         logger.info("Run mode: %s", mode)
-        output_path = run(dry_run=mode == "dry-run", draft=mode == "draft")
-        if mode == "dry-run":
+        output_path = run(dry_run=args.dry_run)
+        if args.dry_run:
             print(f"Dry run complete. HTML saved to: {output_path}")
+        else:
+            print(f"Post sent to Blogger via Gmail. Local HTML: {output_path}")
         return 0
     except KeyboardInterrupt:
         logger.error("Stopped by user (Ctrl+C).")
         return 130
     except Exception as exc:
-        logger.error("Blogger Agent failed: %s", exc)
-        logger.debug("Traceback:", exc_info=True)
+        logger.exception("Blogger Agent failed: %s", exc)
         print(
-            "\nCheck .env keys, internet connection, OAuth setup, and logs above. "
-            "Run `python main.py --dry-run` to test without posting.",
+            "\nCheck GMAIL_ADDRESS, GMAIL_APP_PASSWORD, BLOGGER_EMAIL, "
+            "GROQ_API_KEY, PIXABAY_API_KEY, and other .env / GitHub secrets.\n"
+            "Run `python main.py --dry-run` to test generation without sending email.\n"
+            "Run `python main.py --check-email` to test Gmail login only.",
             file=sys.stderr,
         )
         return 1

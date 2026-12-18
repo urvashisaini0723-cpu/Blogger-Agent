@@ -15,10 +15,8 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR / "output"
-USED_TOPICS_FILE = BASE_DIR / "used_topics.json"
+POSTED_TOPICS_FILE = BASE_DIR / "posted_topics.json"
 USED_IMAGES_FILE = BASE_DIR / "used_images.json"
-CLIENT_SECRET_FILE = BASE_DIR / "client_secret.json"
-TOKEN_FILE = BASE_DIR / "token.json"
 
 # Load local secrets/settings. Missing .env files are fine; useful error
 # messages are shown later when a required key is actually needed.
@@ -171,8 +169,10 @@ class Settings:
     groq_api_key: str
     groq_model: str
     pixabay_api_key: str
-    blog_id: str
     niche: str
+    gmail_address: str = ""
+    gmail_app_password: str = ""
+    blogger_email: str = ""
     google_api_key: str = ""
     google_cx: str = ""
 
@@ -189,8 +189,10 @@ def get_settings() -> Settings:
         groq_api_key=_env("GROQ_API_KEY"),
         groq_model=_env("GROQ_MODEL", DEFAULT_GROQ_MODEL) or DEFAULT_GROQ_MODEL,
         pixabay_api_key=_env("PIXABAY_API_KEY"),
-        blog_id=_env("BLOG_ID"),
         niche=_env("NICHE", DEFAULT_NICHE) or DEFAULT_NICHE,
+        gmail_address=_env("GMAIL_ADDRESS"),
+        gmail_app_password=_env("GMAIL_APP_PASSWORD"),
+        blogger_email=_env("BLOGGER_EMAIL"),
         google_api_key=_env("GOOGLE_API_KEY"),
         google_cx=_env("GOOGLE_CX"),
     )

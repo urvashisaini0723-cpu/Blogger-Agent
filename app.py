@@ -4,7 +4,7 @@ Run from this folder:
     streamlit run app.py
 
 This UI does not change main.py. It reuses the same topic, writing, image,
-publishing, draft/publish, labels, and topic-history modules.
+Gmail-SMTP publishing, labels, and topic-history modules.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Any
 
 import streamlit as st
 
-from blogger_publisher import publish_post
+from email_publisher import send_post
 from blog_writer import BlogPost, revise_blog, write_blog
 from config import PORTFOLIO_URL, get_settings
 from image_fetcher import add_image_to_html, fetch_image, image_html
@@ -49,7 +49,7 @@ def _init_state() -> None:
         "image_keyword": "",
         "extra_instructions": "",
         "last_topic": None,          # original Topic used for inspiration
-        "final_post_url": "",
+        "email_sent": False,
         "publish_confirmation": False,
         "generated": False,
     }
@@ -76,13 +76,15 @@ def _render_sidebar(settings_niche: str, language: str) -> None:
     st.sidebar.write(settings_niche)
     st.sidebar.markdown("**Language**")
     st.sidebar.write(language)
+    st.sidebar.markdown("**Publishing**")
+    st.sidebar.write("Gmail SMTP -> Blogger Mail-to-Blogger")
 
     st.sidebar.divider()
-    st.sidebar.header("Previously used topics")
+    st.sidebar.header("Previously posted topics")
     try:
         used_topics = load_used_topics()
     except Exception as exc:
-        st.sidebar.error(f"Could not read used_topics.json: {exc}")
+        st.sidebar.error(f"Could not read posted_topics.json: {exc}")
         used_topics = []
 
     if not used_topics:
@@ -138,7 +140,7 @@ def _set_generated(post: BlogPost, topic: Topic) -> None:
     st.session_state.labels_text = ", ".join(post.labels)
     st.session_state.image_keyword = post.image_keyword
     st.session_state.last_topic = topic
-    st.session_state.final_post_url = ""
+    st.session_state.email_sent = False
     st.session_state.generated = True
 
 
@@ -182,54 +184,42 @@ def _show_error(action: str, exc: Exception) -> None:
     st.error(f"{action} failed: {message}")
 
 
-def _post_url(result: dict, draft: bool) -> str:
-    """Find a usable Blogger editor/public URL from API response."""
-    post_id = str(result.get("id") or "").strip()
-    if draft and post_id:
-        blog_id = get_settings().blog_id.strip()
-        if blog_id:
-            return f"https://www.blogger.com/blog/post/edit/{blog_id}/{post_id}"
-    return str(result.get("url") or result.get("htmlUrl") or "").strip()
-
-
-def _post_to_blogger(draft: bool) -> None:
-    """Send currently edited title/body/labels to Blogger; remember URL."""
+def _send_to_blogger() -> None:
+    """Send the currently edited title/body to Blogger via Gmail SMTP."""
     title = st.session_state.title.strip()
     content = st.session_state.html_body.strip()
     if not title:
         raise ValueError("Title cannot be empty.")
     if not content:
         raise ValueError("HTML body cannot be empty.")
-    if not draft and not st.session_state.publish_confirmation:
-        raise ValueError("Tick the confirmation checkbox before publishing.")
+    if not st.session_state.publish_confirmation:
+        raise ValueError("Tick the confirmation checkbox before sending.")
 
     labels = _split_labels(st.session_state.labels_text)
-    result = publish_post(
+    send_post(
         title=title,
         content=content,
         labels=labels,
-        draft=draft,
     )
+    st.session_state.email_sent = True
 
-    post_url = _post_url(result, draft=draft)
-    st.session_state.final_post_url = post_url
-
-    # Use original trending/custom topic when available; generated title is only
-    # a safe fallback. This feeds the same duplicate history used by main.py.
+    # Use the original trending/custom topic when available; the generated
+    # title is only a safe fallback for the shared duplicate history.
     topic = st.session_state.last_topic or Topic(title=title, source="Streamlit")
     portfolio_url = PORTFOLIO_URL or "https://portfolio-urvashi11.vercel.app/"
     portfolio_promo = portfolio_url in content.replace("&amp;", "&")
-    mark_topic_used(topic, portfolio_promo=portfolio_promo)
+    try:
+        mark_topic_used(topic, portfolio_promo=portfolio_promo)
+    except Exception as exc:
+        st.warning(f"Post was sent, but saving posted_topics.json failed: {exc}")
 
 
-def _render_saved_url() -> None:
-    """Render final Blogger URL if Blogger returned/created one."""
-    if not st.session_state.final_post_url:
+def _render_sent_status() -> None:
+    """Show a success message after the email has been sent."""
+    if not st.session_state.email_sent:
         return
-    url = st.session_state.final_post_url
-    st.success("Blogger draft created." if "/post/edit/" in url else "Post published.")
-    st.markdown(f"**Final post URL:** [{url}]({url})")
-    st.code(url)
+    st.success("Post sent to Blogger via Gmail. It should appear shortly.")
+    st.caption("The email was sent to the Mail-to-Blogger address configured in .env.")
 
 
 def main() -> None:
@@ -334,7 +324,7 @@ def main() -> None:
                 st.session_state.html_body = revised_html
                 st.session_state.labels_text = ", ".join(revised.labels)
                 st.session_state.image_keyword = revised.image_keyword
-                st.session_state.final_post_url = ""
+                st.session_state.email_sent = False
                 st.success("Revision generated. Your extra instructions were applied.")
             except Exception as exc:
                 _show_error("Regenerate", exc)
@@ -385,35 +375,31 @@ def main() -> None:
             st.info("Generate or enter HTML to see a preview.")
 
         st.divider()
-        st.subheader("5. Send to Blogger")
-
-        draft_clicked = st.button("Save as Draft on Blogger")
-        if draft_clicked:
-            try:
-                with st.spinner("Creating Blogger draft..."):
-                    _post_to_blogger(draft=True)
-                st.success("Saved as draft on Blogger.")
-            except Exception as exc:
-                _show_error("Save as Draft on Blogger", exc)
+        st.subheader("5. Send to Blogger via Gmail")
+        st.caption(
+            "The email subject becomes the Blogger post title and the HTML body "
+            "becomes the post content. Mail-to-Blogger publishes immediately; "
+            "drafts and labels are not supported by this method."
+        )
 
         st.checkbox(
-            "I confirm this original content should be published publicly.",
+            "I confirm this original content should be sent to Blogger and published.",
             key="publish_confirmation",
-            help="Required only for Publish; not required for a Blogger draft.",
+            help="Required before sending the email.",
         )
-        publish_clicked = st.button(
-            "Publish on Blogger",
+        send_clicked = st.button(
+            "Send via Gmail",
             disabled=not st.session_state.publish_confirmation,
         )
-        if publish_clicked:
+        if send_clicked:
             try:
-                with st.spinner("Publishing to Blogger..."):
-                    _post_to_blogger(draft=False)
-                st.success("Published on Blogger.")
+                with st.spinner("Sending post to Blogger via Gmail..."):
+                    _send_to_blogger()
+                st.success("Post sent to Blogger via Gmail.")
             except Exception as exc:
-                _show_error("Publish on Blogger", exc)
+                _show_error("Send via Gmail", exc)
 
-        _render_saved_url()
+        _render_sent_status()
     else:
         st.info("Choose a topic or type your own, then click Generate blog.")
 

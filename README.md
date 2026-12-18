@@ -1,117 +1,82 @@
 # Blogger Agent
 
-A simple local Python project that writes **original Hinglish blog posts** and publishes them to **Blogger**. The included GitHub workflow posts **three times a week: Monday, Wednesday, and Friday at 8:00 AM IST**.
+A Python project that writes **original Hinglish blog posts** and publishes them to **Blogger** through **Gmail SMTP + Blogger Mail-to-Blogger**. The included GitHub Actions workflow posts **once every day at 9:00 AM IST**, even when your laptop is off.
 
-The pipeline is:
+**No Blogger API, OAuth, refresh token, `token.json`, or `client_secret.json` is used anymore.**
 
-1. Find a fresh topic related to **AI tools, technology news, and student career tips for an Indian audience**.
-2. Write a 700-1000 word, SEO-friendly post with a Hinglish title, intro, 4-6 H2 sections, practical tips/examples, 2-3 question FAQ, conclusion + call to action, 3-5 labels, and an English image keyword.
-3. Fetch an optional relevant horizontal/landscape image from **Pixabay** and add it at the top with alt text + `Image from Pixabay`.
-4. Save clean HTML in `output/`.
-5. Publish to Blogger, create a draft, or stop before Blogger in dry-run mode.
+## Pipeline
 
-**Hinglish** means Hindi words written in Roman/English script mixed with English. It does not mean Devanagari. Content is original; trending stories are inspiration only.
+1. Find a fresh topic related to **AI tools, technology news, and student career tips for an Indian audience**, avoiding repeats from `posted_topics.json`.
+2. Write a 700-1000 word Hinglish post with a title, intro, H2 sections, practical tips, FAQ, conclusion, labels, and an English image keyword using Groq.
+3. Fetch an optional relevant landscape image from **Pixabay** and insert it at the top with an `<img>` tag + `Image from Pixabay` credit.
+4. Add the author + portfolio footer to every other post.
+5. Save the final HTML locally in `output/`.
+6. Send an HTML email through Gmail SMTP (`smtp.gmail.com`, port `465`, `SMTP_SSL`) to your Blogger Mail-to-Blogger address:
+   - **Email subject** = blog title
+   - **HTML email body** = blog post content, including the `<img>` tag
+7. Save the topic in `posted_topics.json` only after Gmail accepts the email.
+
+**Hinglish** means Hindi words written in Roman/English script mixed with English. Trending stories are inspiration only; content is original.
+
+## How Mail-to-Blogger works
+
+Blogger has a built-in **Mail-to-Blogger** feature. Every blog gets a private email address like:
+
+```text
+yourname.secretword@blogger.com
+```
+
+When Gmail sends an email to that address, Blogger creates a post automatically:
+
+- Subject becomes the post title.
+- HTML body becomes the post content.
+- Mail-to-Blogger publishes immediately (when "Publish immediately" is enabled in Blogger settings).
+- Drafts and labels are **not supported** by Mail-to-Blogger. Labels are still generated and kept in local metadata, but only the title + HTML content are sent.
 
 ## Requirements
 
 - Python 3.10+
-- A Groq API key and model name
-- A Blogger blog + Google Cloud OAuth Desktop app credentials
-- Optional Pixabay API key
-- Optional Google Custom Search API key + CX
+- A Gmail account with **2-Step Verification** and a **Gmail App Password**
+- A Blogger blog with its **Mail-to-Blogger** address
+- Groq API key and model name
+- Optional: Pixabay API key for images
+- Optional: Google Custom Search API key + CX for topic search
 
-No paid services are required by this code itself; check your API accounts for their current limits/pricing.
+## 1. Blogger Mail-to-Blogger setup
 
-## Topic finding
+1. Open [Blogger](https://www.blogger.com/) and select your blog.
+2. Go to **Settings → Email** (or **Settings → Posts, comments and sharing** depending on Blogger's current UI).
+3. Find **Mail-to-Blogger** / **Post using email**.
+4. Create or copy the private Blogger email address (looks like `username.secretword@blogger.com`). Save it as `BLOGGER_EMAIL`.
+5. Enable **Publish immediately** so emails are published instead of saved as drafts.
+6. Keep this address private. Anyone who knows it may be able to post to your blog.
 
-Trending sources checked in priority order:
+## 2. Gmail App Password setup
 
-1. Google Trends daily trending RSS for India (`geo=IN`)
-2. Google News RSS for India, English and Hindi
-3. Niche keyword search using Google News RSS, **maximum two searches per run**
-   - `AI tools for students India`
-   - `technology news India`
-   - `student career tips internships jobs`
-4. Optional Google Custom Search API when `GOOGLE_API_KEY` + `GOOGLE_CX` are set
-5. One Groq topic suggestion
-6. A small local unused-topic fallback if everything fails
+1. Open your Google Account → **Security**.
+2. Enable **2-Step Verification** if it is not already on.
+3. Go to **2-Step Verification → App passwords** (or Google Account → Security → App passwords).
+4. Create an app password named `Blogger Agent`.
+5. Copy the 16-character password. Save it as `GMAIL_APP_PASSWORD` (spaces are okay; the code removes them).
+6. `GMAIL_ADDRESS` is the Gmail address sending the email.
 
-A story must match at least one keyword in `NICHE_KEYWORDS` in `config.py`. You can edit that list. Also edit `NICHE_SEARCH_TERMS`, or set `NICHE` in `.env`.
+**Do not use your normal Gmail password.** It will not work with SMTP login.
 
-Topic history is stored in `used_topics.json`, which is auto-created. Both normalized titles and source URLs are checked where available. A topic is saved after a successful published or draft run. `--dry-run` does not modify topic history. Duplicate titles are not intentionally reused.
-
-## Alternating author / portfolio footer
-
-Every **other** successfully created published post or draft ends with:
-
-```text
-Urvashi | Portfolio: https://portfolio-urvashi11.vercel.app/
-```
-
-The portfolio URL is a clickable link at the **end** of the post. The other posts do not include it. `used_topics.json` records `portfolio_promo: true/false`, so scheduled runs continue alternating across days. No portfolio footer is added to `--dry-run` history because dry runs do not create a Blogger post; generated local HTML still shows which footer that run would use.
-
-Set `AUTHOR_NAME=Urvashi` and `PORTFOLIO_URL=https://portfolio-urvashi11.vercel.app/` in `.env`, or rely on those defaults. GitHub Actions can read `AUTHOR_NAME` / `PORTFOLIO_URL` secrets or variables if you want to override them.
-
-## How to run the UI
-
-After installing `requirements.txt`, creating `.env`, and (for Blogger posting) configuring OAuth, run from this folder:
-
-```bash
-streamlit run app.py
-```
-
-Open the local URL Streamlit prints (usually `http://localhost:8501`). This UI does **not** replace `main.py`; scheduled posts can continue using `python main.py` or `python main.py --draft`.
-
-In the interface you can:
-
-- See **Niche**, **Language**, and previously used topics in the sidebar. Set `NICHE=...` and `LANGUAGE=Hinglish` in `.env`.
-- Click **Find trending topics** for up to five suggestions, choose one from the dropdown, or enter a custom topic.
-- Click **Generate blog**.
-- Edit the **Title**, **HTML body**, comma-separated **labels**, and **image keyword**.
-- See rendered HTML + inserted image in a live preview.
-- Click **Regenerate** with extra instructions such as `make it simpler`, `add FAQ`, or `shorter`. Current edits + your instructions are sent back to Groq.
-- Click **Change image** for another Pixabay image for the same keyword. If no image is found, current content is preserved.
-- Click **Save as Draft on Blogger**, or tick the public-post confirmation checkbox and click **Publish on Blogger**.
-- See clear errors and the final Blogger post URL after posting.
-- Reload/rerun without losing edits while `st.session_state` is preserved; a full restart starts a new session.
-
-### Local setup
+## 3. Local setup
 
 ```bash
 cd "Blogger Agent"
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-```
-
-On Windows PowerShell, activate with:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-On Windows Command Prompt:
-
-```bat
-venv\Scripts\activate.bat
-```
-
-Create your private environment file:
-
-```bash
 cp .env.example .env
 ```
 
-Windows PowerShell:
+On Windows PowerShell:
 
 ```powershell
+.\venv\Scripts\Activate.ps1
 Copy-Item .env.example .env
-```
-
-Windows Command Prompt:
-
-```bat
-copy .env.example .env
 ```
 
 Fill in `.env`:
@@ -119,186 +84,222 @@ Fill in `.env`:
 ```dotenv
 GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=openai/gpt-oss-120b
-PIXABAY_API_KEY=your_pixabay_api_key_optional
-BLOG_ID=your_blogger_blog_id
-NICHE=AI tools, technology news, student career tips for an Indian audience
+PIXABAY_API_KEY=your_pixabay_key_optional
 
-# Optional
+GMAIL_ADDRESS=you@gmail.com
+GMAIL_APP_PASSWORD=your_16_char_app_password
+BLOGGER_EMAIL=yourname.secretword@blogger.com
+
+NICHE=AI tools, technology news, student career tips for an Indian audience
+BLOG_LANGUAGE=Hinglish
+LANGUAGE=Hinglish
+TREND_REGION=IN
+
+# Optional Google Custom Search fallback
 GOOGLE_API_KEY=
 GOOGLE_CX=
 ```
 
-- **Groq:** create `GROQ_API_KEY` in the Groq Console. Change `GROQ_MODEL` to any model available to your account.
-- **Pixabay:** create `PIXABAY_API_KEY`. If it is blank or no image is found, the post is still created without an image.
-- **Blogger BLOG_ID:** open Blogger → your blog → Settings, or check the numeric ID in your Blogger dashboard URL. It is not your Google account ID.
-- **Google Custom Search:** optional. `GOOGLE_CX` is your Programmable Search Engine ID; restrict/configure it in Google if you want India/web results.
+`.env` is git-ignored. **Never commit it.** `.env.example` is only a safe template.
 
-## Blogger OAuth 2.0 setup (Desktop app)
+## 4. Local test commands
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/).
-2. Create/select a project.
-3. Enable **Blogger API v3** (search for “Blogger API” under APIs & Services → Library).
-4. Configure the OAuth consent screen for your use. While testing, add your Google account as a test user.
-5. Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID**.
-6. Choose **Application type: Desktop app**.
-7. Download the JSON file and save it as `client_secret.json` in this project folder. Do not rename fields inside it.
-8. Put your Blogger `BLOG_ID` in `.env`.
-9. Run `python main.py --draft`.
-10. A browser opens on first run. Sign in with the Google account that owns/admins the Blogger blog and approve access.
-11. OAuth tokens are saved in `token.json`. Access tokens refresh automatically; keep `client_secret.json` and `token.json` private.
-    **Important:** if the Google Cloud OAuth consent screen is left in **Testing** mode, Google expires refresh tokens after **7 days**, causing scheduled runs to fail with `invalid_grant`. Set the consent screen publishing status to **In production** (or reauthorize every week). Also update the GitHub secret `BLOGGER_TOKEN_JSON` whenever `token.json` is regenerated.
-
-### Optional: use an existing OAuth refresh token
-
-Instead of `client_secret.json` + `token.json`, set all three in `.env`:
-
-```dotenv
-GOOGLE_CLIENT_ID=your_desktop_app_client_id
-GOOGLE_CLIENT_SECRET=your_desktop_app_client_secret
-GOOGLE_REFRESH_TOKEN=your_refresh_token_with_blogger_scope
-```
-
-The refresh token must include `https://www.googleapis.com/auth/blogger`. You still must enable **Blogger API** in the Google Cloud project that owns the OAuth client. A `403 accessNotConfigured` error means Blogger API is disabled in that project; enable it at `https://console.cloud.google.com/apis/library/blogger.googleapis.com`, select your project, click **Enable**, wait a few minutes, and retry. OAuth refresh can succeed even when this API access check fails.
-
-## Commands
-
-Safe local test; generate title/HTML/image output, save HTML, but do **not** post or change `used_topics.json`:
+Safe generation test (no email sent, `posted_topics.json` unchanged):
 
 ```bash
 python main.py --dry-run
 ```
 
-Create an unpublished Blogger draft:
+Generated HTML is saved in `output/`. Check that the title, content, image `<img>` tag, and footer look correct.
+
+Gmail login test (logs in to `smtp.gmail.com:465` but sends **no email**):
 
 ```bash
-python main.py --draft
+python main.py --check-email
 ```
 
-Publish one post publicly:
+Send a real post to Blogger:
 
 ```bash
 python main.py
 ```
 
-Combining `--dry-run --draft` still only saves HTML; `--dry-run` wins.
+The script prints clear timestamped logs. If anything fails, it prints a clear error and exits non-zero, so GitHub Actions shows the problem in the log.
 
-Generated files are named like:
+## 5. GitHub Actions automation
 
-```text
-output/YYYY-MM-DD-HHMMSS-your-title.html
-```
-
-The saved HTML includes the optional Pixabay image block. Blogger receives the same HTML content. Every run prints timestamped logs. On Blogger success it prints the final post URL if Blogger returns one.
-
-## Schedule three posts per week (Mon/Wed/Fri)
-
-With your virtual environment activated, run `python main.py`. For automatic scheduling, use your OS scheduler, or use the included GitHub Actions workflow.
-
-GitHub Actions schedules use **UTC**. The included workflow posts **three times a week at 08:00 AM IST**:
-
-- `30 2 * * 1,3,5` — Monday, Wednesday, Friday at 08:00 AM IST
-
-Scheduled runs use the **morning** topic set (tech/AI news). A different fresh topic is required every run; exact + similar titles in the last 30 are rejected. Posts are always `--publish` unless a CLI flag overrides `POST_MODE`.
-
-## GitHub Actions: unattended
-
-Ready workflow: `.github/workflows/blog.yml`; it is the only workflow. It reads keys from **GitHub repository secrets**, never from committed `.env`, `client_secret.json`, or `token.json`.
-
-### 1. Prepare local OAuth first
-
-```bash
-python main.py --draft
-```
-
-Approve Blogger access in the browser on this first local run. Then verify `token.json` exists. **Do not commit it.**
-
-### 2. Push repository
-
-Never commit `.env`, `client_secret.json`, `token.json`, `venv/`, `output/`, or private keys. The `.gitignore` excludes them. `used_topics.json` and `used_images.json` **should be committed**; scheduled runs update and push them.
-
-```bash
-git add app.py main.py *.py requirements.txt README.md .gitignore used_topics.json used_images.json .github
-git commit -m "Set up scheduled Blogger Agent"
-git push
-```
-
-### 3. Add GitHub repository secrets
-
-Under **Settings → Secrets and variables → Actions**, add:
-
-**Required**
-
-- `GROQ_API_KEY` — Groq API key
-- `PIXABAY_API_KEY` — Pixabay API key (omit only if no images are wanted)
-- `BLOG_ID` — Blogger blog ID
-- `BLOGGER_TOKEN_JSON` — **complete contents** of local `token.json`, including `refresh_token`, `client_id`, `client_secret`, `token_uri`, and `scopes`; it must contain `https://www.googleapis.com/auth/blogger`
-
-**Optional configuration**
-
-- `GROQ_MODEL` — change model name; blank uses project default
-- `NICHE` — blog niche; blank uses default
-- `BLOG_LANGUAGE` — `Hinglish` (the current renderer targets Hinglish)
-- `TREND_REGION` — e.g. `IN`, `US`; default `IN`
-- Other optional Custom Search settings (`GOOGLE_API_KEY`, `GOOGLE_CX`) are supported by the topic finder but are not required
-
-### 4. Modes
-
-- Scheduled runs: `POST_MODE=publish`; one **published** post per run, three per week (Mon/Wed/Fri).
-- **Actions → Blogger Agent - Mon Wed Fri 8 AM IST → Run workflow**: no mode choice; manual runs also `POST_MODE=publish`.
-- Every scheduled or manually triggered GitHub run **publishes publicly**; it never creates a Blogger draft.
-- Local CLI separately supports `--publish`, `--draft`, `--dry-run`, or `POST_MODE=publish|draft`; explicit CLI mode wins. `--dry-run` creates local output only and does not call Blogger or change used history.
+The workflow is `.github/workflows/blog.yml`.
 
 ### Schedule
 
 ```yaml
-schedule:
-  # 02:30 UTC = 8:00 AM IST, Monday / Wednesday / Friday.
-  - cron: "30 2 * * 1,3,5"
+on:
+  schedule:
+    # GitHub Actions cron is UTC. 03:30 UTC = 09:00 AM IST.
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        default: "dry-run"
+        type: choice
+        options: [dry-run, publish, check-email]
 ```
 
-Scheduled runs use the **morning** topic set (tech/AI news). Time slot can be explicitly set with `TIME_SLOT=morning|evening` for local/manual runs; otherwise it is inferred from UTC time.
+- Runs **daily at 9:00 AM IST** (`30 3 * * *` in UTC).
+- GitHub cron can be delayed by a few minutes during busy periods.
+- Scheduled workflows only run from the repository's **default branch**.
+- `workflow_dispatch` lets you test manually from the **Actions** tab.
 
-### Safety + persistence
+### Push the project
 
-- Topic finding, blog generation, validation, image handling, or Blogger errors log clearly and make the job **exit non-zero**.
-- Content under **500 words** is rejected and nothing is published; the normal writer targets 700-1000 words.
-- Content is not published if topic selection cannot produce a fresh non-repeat topic.
-- Failed runs do not mark a topic as used. Check Blogger for a possible server-side ambiguity before retrying a network failure after Blogger accepted a request.
-- `used_topics.json` checks exact + too-similar topics against the last 30 successful runs.
-- `used_images.json` stores Pixabay image IDs; up to 10 candidates are checked, already-used IDs are skipped, and the best unused tag match is selected.
-- A `concurrency` lock prevents simultaneous runs; `cancel-in-progress: false` queues rather than cancelling.
-- After success, updated `used_topics.json` + `used_images.json` are committed with message `update used topics [skip ci]`, only if changed.
-- OAuth uses only `BLOGGER_TOKEN_JSON` in GitHub; access tokens auto-refresh in memory. No `BLOGGER_CLIENT_SECRET_JSON`, browser, `client_secret.json`, or committed `token.json` is needed in GitHub. Local file-based OAuth still works when `BLOGGER_TOKEN_JSON` is absent.
-- Scheduled runs need Blogger API enabled, OAuth consent/scope `https://www.googleapis.com/auth/blogger`, and permission to post to `BLOG_ID`.
+```bash
+git add app.py main.py config.py topic_finder.py blog_writer.py image_fetcher.py email_publisher.py requirements.txt README.md .env.example .gitignore posted_topics.json used_images.json .github
+git commit -m "Switch to Gmail SMTP Mail-to-Blogger automation"
+git push
+```
 
-## Safety / troubleshooting
+Do **not** add `.env`, `token.json`, `client_secret.json`, `venv/`, or `output/`. They are already in `.gitignore`.
 
-- `GROQ_API_KEY is missing`: add it to `.env` or GitHub Secrets.
-- `Unknown model`: check `GROQ_MODEL` against models available in your Groq account.
-- `client_secret.json was not found`: download a **Desktop app** OAuth client and save it in the project root.
-- `BLOG_ID is missing`: check `.env`.
-- OAuth `403`: enable Blogger API, add yourself as a test user, verify blog ownership/admin access, and check `BLOG_ID`.
-- OAuth token problems: stop the script, move/delete local `token.json`, and authorize again. Never delete `client_secret.json` unless you have a replacement.
-- `No matching trending topic found`: broaden `NICHE_KEYWORDS`, `MORNING_KEYWORDS`, or `EVENING_KEYWORDS` in `config.py`, or check internet/RSS access. Scheduled runs fail rather than publishing a repeat/weak topic.
-- No image: check `PIXABAY_API_KEY`, try a simpler English keyword, or continue without image.
-- Bad JSON: blog generation retries up to three times. No malformed model output is sent to Blogger.
-- Repeated title: check `used_topics.json`. Normalized titles/URLs are checked before selection. You can back up and reset this file to `[]` only if you intentionally want repeats.
+### Add GitHub repository secrets
+
+Go to **GitHub repo → Settings → Secrets and variables → Actions → New repository secret**.
+
+**Required**
+
+- `GMAIL_ADDRESS` — sender Gmail address
+- `GMAIL_APP_PASSWORD` — 16-character Gmail App Password
+- `BLOGGER_EMAIL` — private Blogger Mail-to-Blogger address
+- `GROQ_API_KEY` — Groq API key
+
+**Optional**
+
+- `PIXABAY_API_KEY` — for images; without it posts are sent without an image
+- `GROQ_MODEL` — blank uses project default `openai/gpt-oss-120b`
+- `NICHE` — blog niche; blank uses project default
+- `BLOG_LANGUAGE` — `Hinglish`
+- `TREND_REGION` — default `IN`
+- `GOOGLE_API_KEY` + `GOOGLE_CX` — optional Google Custom Search fallback
+- `AUTHOR_NAME` — default `Urvashi`
+- `PORTFOLIO_URL` — default `https://portfolio-urvashi11.vercel.app/`
+
+The workflow passes secrets through environment variables using `${{ secrets.NAME }}`. Nothing is hardcoded in the script.
+
+### Workflow test steps
+
+1. Push the repo.
+2. Open the repo on GitHub → **Actions**.
+3. Select **Blogger Agent - Daily 9 AM IST**.
+4. Click **Run workflow**.
+5. First choose **`dry-run`** → Run. This checks topic finding, Groq writing, Pixabay image, and content validation without sending email.
+6. Then choose **`check-email`** → Run. This checks Gmail SMTP login without sending a post.
+7. Finally choose **`publish`** → Run. Check Blogger after a minute for the new post.
+8. Confirm the workflow's final step committed `posted_topics.json` (and `used_images.json` if an image was used) and pushed it to the repo.
+
+### Permissions
+
+The workflow has:
+
+```yaml
+permissions:
+  contents: write
+```
+
+This is required to commit and push the updated `posted_topics.json` and `used_images.json` after a successful post. If your branch has protection rules, allow GitHub Actions to push to the default branch or the last step will fail.
+
+### Concurrency
+
+```yaml
+concurrency:
+  group: blogger-agent-${{ github.ref }}
+  cancel-in-progress: false
+```
+
+Only one run updates history at a time. Queued runs wait instead of cancelling each other.
+
+## Topic history and no repeats
+
+`posted_topics.json` is the record of already posted topics. Each entry stores:
+
+```json
+{
+  "topic": "...",
+  "title": "...",
+  "source": "...",
+  "url": "...",
+  "date": "...",
+  "portfolio_promo": true,
+  "time_slot": "morning"
+}
+```
+
+- Exact titles, normalized titles, source URLs, and too-similar titles (last 30 posts) are rejected.
+- `--dry-run` and `check-email` never change `posted_topics.json` or `used_images.json`.
+- The topic is saved only after Gmail accepts the email.
+- The workflow commits and pushes `posted_topics.json` and `used_images.json` after each successful publish.
+- If all feeds fail to produce a fresh topic, the script fails instead of posting a repeat.
+
+`used_images.json` stores previously used Pixabay image IDs so the same image is not reused.
+
+## Portfolio footer
+
+Every **other** successful post ends with a clickable author + portfolio line:
+
+```html
+<p>Urvashi | Portfolio: <a href="https://portfolio-urvashi11.vercel.app/" target="_blank" rel="noopener">https://portfolio-urvashi11.vercel.app/</a></p>
+```
+
+`posted_topics.json` records `portfolio_promo: true/false` so alternation continues across scheduled days.
+
+## Streamlit UI (optional)
+
+```bash
+streamlit run app.py
+```
+
+The UI lets you find topics, generate and edit a post, preview HTML, regenerate with instructions, change the Pixabay image, and click **Send via Gmail**. The sidebar shows the previously posted topics from `posted_topics.json`.
+
+The UI always sends immediately via Gmail; Blogger drafts are not available through Mail-to-Blogger.
+
+## Troubleshooting
+
+- **`Missing required secret: ...`** in Actions: add that secret under Settings → Secrets and variables → Actions.
+- **Gmail authentication failed (535)**: `GMAIL_APP_PASSWORD` is wrong, the account does not have 2-Step Verification, or you used the normal Gmail password. Create a fresh 16-character App Password.
+- **Could not connect to `smtp.gmail.com:465`**: outbound port 465 is blocked or there is no internet access. The script retries transient network errors up to 3 times.
+- **Email sent but no Blogger post**:
+  - Check `BLOGGER_EMAIL` is the exact Mail-to-Blogger address, not your normal Gmail.
+  - Confirm **Publish immediately** is enabled in Blogger's email settings.
+  - Check Gmail's **Sent** folder to confirm the email went out.
+  - Wait a few minutes; Blogger sometimes delays email publishing.
+- **`GROQ_API_KEY is missing`** or **`GROQ_API_KEY` model errors**: check the key/model in `.env` or GitHub secrets.
+- **No image in the post**: check `PIXABAY_API_KEY`; the post is still sent without an image.
+- **No fresh topic**: all matching trending stories may already be used. Broaden `NICHE_KEYWORDS` / slot keywords in `config.py` or wait for fresh news.
+- **Weak content rejected**: content under 500 readable words is never sent. Groq retries malformed/short output automatically.
+- **Repeat topic**: check `posted_topics.json`. Reset it to `[]` only if you intentionally want repeats.
+- **Push rejected in Actions**: branch protection is blocking the workflow; allow `contents: write` pushes from Actions or merge the history manually.
+
+## Security
+
+- `.env` and `.env.*` are git-ignored (except `.env.example`).
+- `token.json`, `client_secret*.json`, `*.json.bak`, and `.streamlit/secrets.toml` are git-ignored.
+- No OAuth secrets or Blogger API credentials are needed or read.
+- GitHub secrets are only exposed as environment variables inside the workflow run.
+- This project previously stored `used_topics.json`; it has been renamed to `posted_topics.json` with the history preserved.
 
 ## Files
 
 ```text
-app.py                Optional Streamlit local web interface; streamlit run app.py
-main.py               CLI + daily pipeline; --publish / --draft / --dry-run
-config.py             .env loading, settings, editable niche keywords
-topic_finder.py       RSS/search discovery, slot filtering, similarity, history
-blog_writer.py        Groq prompt, JSON validation/retries, Hinglish HTML
-image_fetcher.py      Pixabay landscape image + attribution + used-image IDs
-blogger_publisher.py  Blogger API v3 + OAuth 2.0 + draft/publish
-used_topics.json      Topic history (auto-created; commit for scheduling)
-used_images.json      Pixabay image IDs (auto-created; commit for scheduling)
-output/               Generated HTML (not required in git)
-requirements.txt      Python dependencies
-.env.example          Safe template for private .env
-.gitignore            Excludes secrets, token, venv, generated output
-.github/workflows/blog.yml  Mon/Wed/Fri 8 AM IST scheduled GitHub Actions workflow
+app.py                      Optional Streamlit local interface
+main.py                     Entry point; --dry-run / --check-email / publish
+config.py                   .env loading, settings, keyword pools
+topic_finder.py             RSS/search discovery, similarity checks, topic history
+blog_writer.py              Groq prompt, JSON validation, Hinglish HTML
+image_fetcher.py            Pixabay image fetch + attribution + used image IDs
+email_publisher.py          Gmail SMTP (SMTP_SSL 465) -> Blogger Mail-to-Blogger
+posted_topics.json          Record of posted topics (committed by workflow)
+used_images.json            Record of used Pixabay image IDs (committed)
+output/                     Generated local HTML (git-ignored)
+requirements.txt            Python dependencies
+.env.example                Safe template for private .env
+.gitignore                  Excludes secrets and generated output
+.github/workflows/blog.yml  Daily 9 AM IST workflow + manual dispatch
 ```

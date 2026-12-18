@@ -44,7 +44,7 @@ DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 
 @dataclass
 class BlogPost:
-    """Validated post ready for image insertion and Blogger."""
+    """Validated post ready for image insertion and email publishing."""
 
     title: str
     html_body: str

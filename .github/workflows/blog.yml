@@ -1,16 +1,25 @@
-name: Blogger Agent - Mon Wed Fri 8 AM IST
+name: Blogger Agent - Daily 9 AM IST
 
 on:
   schedule:
-    # GitHub Actions uses UTC. 02:30 UTC = 08:00 AM IST.
-    # Three posts per week: Monday, Wednesday, Friday.
-    - cron: "30 2 * * 1,3,5"
-  workflow_dispatch: {}
+    # GitHub Actions cron is UTC. 03:30 UTC = 09:00 AM IST.
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to do (dry-run never sends email)"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - dry-run
+          - publish
+          - check-email
 
 permissions:
   contents: write
 
-# Only one run may update used_topics.json / used_images.json at a time.
+# Only one run may update posted_topics.json / used_images.json at a time.
 # Queued runs are not cancelled; a later run starts after the current one.
 concurrency:
   group: blogger-agent-${{ github.ref }}
@@ -21,31 +30,31 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      # Required API / Blogger secrets
+      # Required secrets
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-      BLOG_ID: ${{ secrets.BLOG_ID }}
-      BLOGGER_TOKEN_JSON: ${{ secrets.BLOGGER_TOKEN_JSON }}
+      GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      BLOGGER_EMAIL: ${{ secrets.BLOGGER_EMAIL }}
 
-      # Optional configuration (blank values use project defaults where supported)
+      # Optional / tuned secrets (blank uses project defaults where supported)
       GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      GOOGLE_CX: ${{ secrets.GOOGLE_CX }}
       NICHE: ${{ secrets.NICHE }}
       BLOG_LANGUAGE: ${{ secrets.BLOG_LANGUAGE }}
       TREND_REGION: ${{ secrets.TREND_REGION }}
+      AUTHOR_NAME: ${{ secrets.AUTHOR_NAME }}
+      PORTFOLIO_URL: ${{ secrets.PORTFOLIO_URL }}
 
-      # Scheduled and manually triggered runs always publish publicly.
-      POST_MODE: publish
-
-      # The only schedule is Mon/Wed/Fri at 08:00 IST (morning topic slot).
-      # A delayed GitHub cron run must still select a morning topic.
+      # Daily 09:00 IST run uses the morning (tech/AI) topic slot.
       TIME_SLOT: morning
-
-      # Helpful diagnostics; schedule slot is otherwise inferred from UTC time.
-      GITHUB_ACTIONS: "true"
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -56,19 +65,56 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run one Blogger Agent post
-        run: python main.py
+      - name: Check required secrets
+        run: |
+          missing=0
+          for name in GROQ_API_KEY GMAIL_ADDRESS GMAIL_APP_PASSWORD BLOGGER_EMAIL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required secret: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the missing secrets in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "Required secrets are present."
+
+      - name: Run Blogger Agent
+        run: |
+          mode="${{ inputs.mode }}"
+          if [ -z "$mode" ]; then
+            mode="publish"
+          fi
+          echo "Run mode: $mode"
+          case "$mode" in
+            dry-run)
+              python main.py --dry-run
+              ;;
+            check-email)
+              python main.py --check-email
+              ;;
+            publish)
+              python main.py
+              ;;
+            *)
+              echo "::error::Unknown mode: $mode"
+              exit 1
+              ;;
+          esac
 
       - name: Commit updated topic and image history
-        if: success()
+        if: success() && (github.event_name != 'workflow_dispatch' || inputs.mode == 'publish')
         run: |
-          touch used_topics.json used_images.json
-          git add used_topics.json used_images.json
+          if [ ! -f posted_topics.json ]; then echo "[]" > posted_topics.json; fi
+          if [ ! -f used_images.json ]; then echo "[]" > used_images.json; fi
+          git add posted_topics.json used_images.json
           if git diff --staged --quiet; then
             echo "No topic/image history changes."
-          else
-            git config user.name "Blogger Agent"
-            git config user.email "blogger-agent@users.noreply.github.com"
-            git commit -m "update used topics [skip ci]"
-            git push
+            exit 0
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update posted topics [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

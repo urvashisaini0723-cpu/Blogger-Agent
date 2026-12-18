@@ -1,8 +1,12 @@
-# Secrets and local OAuth
+# Secrets and private configuration
 .env
-client_secret.json
+.env.*
+!.env.example
+client_secret*.json
 token.json
 token.json.bak
+*.json.bak
+.streamlit/secrets.toml
 
 # Python
 venv/

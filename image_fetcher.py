@@ -171,13 +171,14 @@ def _is_landscape(hit: dict[str, Any]) -> bool:
     return not (width and height) or width >= height
 
 
-def fetch_image(keyword: str) -> dict[str, str] | None:
+def fetch_image(keyword: str, record_used: bool = True) -> dict[str, str] | None:
     """Return one unused horizontal Pixabay photo for `keyword`, or None.
 
     Fetch up to ten candidates. Skip Pixabay IDs in used_images.json and choose
     the first unused landscape candidate with the best tag match. Selected IDs
-    are appended once. Returned keys include `url`, `alt`, `page_url`, `keyword`,
-    `id`. A missing key/image/accessible URL simply means no image.
+    are appended once unless `record_used=False` (used by dry runs). Returned
+    keys include `url`, `alt`, `page_url`, `keyword`, `id`. A missing
+    key/image/accessible URL simply means no image.
     """
     keyword = re_safe_keyword(keyword)
     if not keyword:
@@ -237,7 +238,10 @@ def fetch_image(keyword: str) -> dict[str, str] | None:
         if DEVANAGARI_RE.search(alt):
             alt = keyword
 
-        _record_used_image_id(image_id)
+        if record_used:
+            _record_used_image_id(image_id)
+        else:
+            logger.info("Dry run: not saving Pixabay image ID %s.", image_id)
         logger.info("Selected unused Pixabay image ID %s (tag score %s).", image_id, _tag_match_score(hit, keyword))
         return {
             "url": str(image_url),
@@ -266,9 +270,9 @@ def image_html(image: dict[str, str], alt_override: str | None = None) -> str:
     )
 
 
-def add_image_to_html(html_body: str, keyword: str) -> str:
+def add_image_to_html(html_body: str, keyword: str, record_used: bool = True) -> str:
     """Insert a Pixabay image at the top when one can be found."""
-    image = fetch_image(keyword)
+    image = fetch_image(keyword, record_used=record_used)
     if not image:
         return html_body
     logger.info("Inserting Pixabay image for keyword %r.", keyword)

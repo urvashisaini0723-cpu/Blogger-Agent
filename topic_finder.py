@@ -10,7 +10,7 @@ Optional fallbacks:
   * Groq, asked for one original topic idea
   * A small local topic list, only if everything else fails
 
-Already used topics are read from `used_topics.json`. This module never marks a
+Already used topics are read from `posted_topics.json`. This module never marks a
 topic as used; `main.py` calls `mark_topic_used()` only after a successful run.
 """
 
@@ -38,7 +38,7 @@ from config import (
     MORNING_SEARCH_TERMS,
     NICHE_KEYWORDS,
     NICHE_SEARCH_TERMS,
-    USED_TOPICS_FILE,
+    POSTED_TOPICS_FILE,
     Settings,
     get_settings,
 )
@@ -300,7 +300,7 @@ def match_niche_keyword(value: str, keywords: list[str] | None = None) -> str | 
 def detect_time_slot(time_slot: str | None = None) -> str:
     """Return `morning` or `evening`, honoring explicit/env schedule hints.
 
-    The GitHub schedule runs at 02:30 UTC (08:00 AM IST), so scheduled runs
+    The GitHub schedule runs at 03:30 UTC (09:00 AM IST), so scheduled runs
     always use `morning`. UTC hour 12 splits other/manual runs sensibly.
     """
     explicit = (time_slot or os.getenv("TIME_SLOT") or "").strip().lower()
@@ -460,19 +460,19 @@ def _is_used(title: str, used_entries: list[Any], url: str = "") -> bool:
 # ---------------------------------------------------------------------------
 
 def load_used_topics() -> list[Any]:
-    """Load history; auto-create `used_topics.json` as an empty list."""
-    if not USED_TOPICS_FILE.exists():
-        USED_TOPICS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        USED_TOPICS_FILE.write_text("[]\n", encoding="utf-8")
+    """Load history; auto-create `posted_topics.json` as an empty list."""
+    if not POSTED_TOPICS_FILE.exists():
+        POSTED_TOPICS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        POSTED_TOPICS_FILE.write_text("[]\n", encoding="utf-8")
         return []
 
     try:
-        data = json.loads(USED_TOPICS_FILE.read_text(encoding="utf-8"))
+        data = json.loads(POSTED_TOPICS_FILE.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError) as exc:
         logger.warning(
             "Could not read %s (%s); treating history as empty for matching. "
             "The file will not be overwritten until a topic is saved.",
-            USED_TOPICS_FILE,
+            POSTED_TOPICS_FILE,
             exc,
         )
         return []
@@ -481,7 +481,7 @@ def load_used_topics() -> list[Any]:
         return data
     if isinstance(data, dict) and isinstance(data.get("topics"), list):
         return data["topics"]
-    logger.warning("%s should contain a JSON list; treating it as empty.", USED_TOPICS_FILE)
+    logger.warning("%s should contain a JSON list; treating it as empty.", POSTED_TOPICS_FILE)
     return []
 
 
@@ -510,7 +510,7 @@ def mark_topic_used(
     portfolio_promo: bool = False,
     time_slot: str | None = None,
 ) -> None:
-    """Append a successfully used topic to `used_topics.json` without duplicates."""
+    """Append a successfully used topic to `posted_topics.json` without duplicates."""
     if isinstance(topic, Topic):
         title = topic.title
         source = source or topic.source
@@ -525,14 +525,14 @@ def mark_topic_used(
 
     # Recover safely from a damaged history file instead of crashing a post
     # that has already been created. Preserve a backup rather than losing data.
-    if USED_TOPICS_FILE.exists():
+    if POSTED_TOPICS_FILE.exists():
         try:
-            existing = json.loads(USED_TOPICS_FILE.read_text(encoding="utf-8"))
+            existing = json.loads(POSTED_TOPICS_FILE.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
-            backup = USED_TOPICS_FILE.with_suffix(".json.bak")
+            backup = POSTED_TOPICS_FILE.with_suffix(".json.bak")
             try:
                 backup.write_text(
-                    USED_TOPICS_FILE.read_text(encoding="utf-8"), encoding="utf-8"
+                    POSTED_TOPICS_FILE.read_text(encoding="utf-8"), encoding="utf-8"
                 )
                 logger.warning("Backed up unreadable topic history to %s", backup)
             except OSError:
@@ -565,11 +565,11 @@ def mark_topic_used(
             "time_slot": detect_time_slot(time_slot),
         }
     )
-    USED_TOPICS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    USED_TOPICS_FILE.write_text(
+    POSTED_TOPICS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    POSTED_TOPICS_FILE.write_text(
         json.dumps(existing, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    logger.info("Saved topic in %s: %s", USED_TOPICS_FILE, title)
+    logger.info("Saved topic in %s: %s", POSTED_TOPICS_FILE, title)
 
 
 # ---------------------------------------------------------------------------
