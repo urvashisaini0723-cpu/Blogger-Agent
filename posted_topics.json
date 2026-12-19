@@ -112,5 +112,14 @@
     "date": "2026-12-18T13:58:56+00:00",
     "portfolio_promo": false,
     "time_slot": "morning"
+  },
+  {
+    "topic": "anthropic rattle programming language",
+    "title": "anthropic rattle programming language",
+    "source": "Google Trends (SerpAPI)",
+    "url": "https://trends.google.com/trends/explore?geo=IN&q=anthropic+rattle+programming+language",
+    "date": "2026-12-19T09:33:59+00:00",
+    "portfolio_promo": true,
+    "time_slot": "morning"
   }
 ]
