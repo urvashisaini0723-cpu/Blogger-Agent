@@ -139,5 +139,14 @@
     "date": "2026-12-21T04:41:39+00:00",
     "portfolio_promo": true,
     "time_slot": "morning"
+  },
+  {
+    "topic": "arena ai",
+    "title": "arena ai",
+    "source": "Google Trends (SerpAPI)",
+    "url": "https://trends.google.com/trends/explore?geo=IN&q=arena+ai",
+    "date": "2026-12-21T05:08:11+00:00",
+    "portfolio_promo": false,
+    "time_slot": "morning"
   }
 ]
