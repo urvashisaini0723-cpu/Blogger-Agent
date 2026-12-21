@@ -78,6 +78,13 @@ jobs:
             echo "Add the missing secrets in GitHub Settings -> Secrets and variables -> Actions."
             exit 1
           fi
+          case "$BLOGGER_EMAIL" in
+            *.*@blogger.com) ;;
+            *)
+              echo "::error::BLOGGER_EMAIL is not a Mail-to-Blogger address. Copy the full address from Blogger Settings -> Email -> Post using email (format: username.secretword@blogger.com, do not type just your Blogger username)."
+              exit 1
+              ;;
+          esac
           echo "Required secrets are present."
 
       - name: Run Blogger Agent

@@ -57,6 +57,33 @@ def _email_address(value: str, field: str) -> str:
     return address
 
 
+def _blogger_address(value: str) -> str:
+    """Validate and return the private Blogger Mail-to-Blogger address.
+
+    A Mail-to-Blogger address is NOT a normal Gmail address and NOT just the
+    Blogger username. Blogger generates it in Settings -> Email -> Post using
+    email and it looks like `username.secretword@blogger.com`. Gmail will still
+    accept mail sent to a wrong `@blogger.com` address (and bounce it later),
+    so reject obviously wrong shapes before sending.
+    """
+    address = _email_address(value, "BLOGGER_EMAIL")
+    local, _, domain = address.rpartition("@")
+    if domain.lower() != "blogger.com":
+        raise EmailPublishError(
+            "BLOGGER_EMAIL must be your Blogger Mail-to-Blogger address ending "
+            "in @blogger.com (not your normal Gmail address). Open Blogger -> "
+            "Settings -> Email -> Post using email and copy the full address."
+        )
+    if "." not in local:
+        raise EmailPublishError(
+            "BLOGGER_EMAIL looks incomplete. A Mail-to-Blogger address has a dot "
+            "before its secret part, e.g. username.secretword@blogger.com. Open "
+            "Blogger -> Settings -> Email -> Post using email and copy the full "
+            "generated address instead of typing your Blogger username."
+        )
+    return address
+
+
 def _gmail_password(settings: Settings) -> str:
     """Return the Gmail App Password without the spaces Google displays."""
     password = (settings.gmail_app_password or "").replace(" ", "").strip()
@@ -76,7 +103,7 @@ def _build_message(
 ) -> tuple[EmailMessage, str, str]:
     """Build the HTML email that Blogger will turn into a post."""
     sender = _email_address(settings.gmail_address, "GMAIL_ADDRESS")
-    recipient = _email_address(settings.blogger_email, "BLOGGER_EMAIL")
+    recipient = _blogger_address(settings.blogger_email)
     subject = _header_text(title, "Blog title")
     content = (html_content or "").strip()
     if not content:
@@ -198,7 +225,7 @@ def check_email_login(settings: Settings | None = None) -> None:
     """Log in to Gmail SMTP without sending an email (safe credential test)."""
     settings = settings or get_settings()
     sender = _email_address(settings.gmail_address, "GMAIL_ADDRESS")
-    recipient = _email_address(settings.blogger_email, "BLOGGER_EMAIL")
+    recipient = _blogger_address(settings.blogger_email)
     password = _gmail_password(settings)
 
     logger.info("Checking Gmail SMTP login (no email will be sent).")

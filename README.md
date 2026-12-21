@@ -265,10 +265,11 @@ The UI always sends immediately via Gmail; Blogger drafts are not available thro
 - **`Missing required secret: ...`** in Actions: add that secret under Settings → Secrets and variables → Actions.
 - **Gmail authentication failed (535)**: `GMAIL_APP_PASSWORD` is wrong, the account does not have 2-Step Verification, or you used the normal Gmail password. Create a fresh 16-character App Password.
 - **Could not connect to `smtp.gmail.com:465`**: outbound port 465 is blocked or there is no internet access. The script retries transient network errors up to 3 times.
-- **Email sent but no Blogger post**:
-  - Check `BLOGGER_EMAIL` is the exact Mail-to-Blogger address, not your normal Gmail.
-  - Confirm **Publish immediately** is enabled in Blogger's email settings.
-  - Check Gmail's **Sent** folder to confirm the email went out.
+- **Workflow succeeds, email sent, but no Blogger post**:
+  - Gmail SMTP accepts mail even for a wrong `@blogger.com` address and only bounces it later, so a green workflow does not prove the address is correct.
+  - Check `BLOGGER_EMAIL` (in GitHub Secrets **and** local `.env`) is the exact Mail-to-Blogger address copied from Blogger **Settings → Email → Post using email**. It looks like `username.secretword@blogger.com` (it has a dot before the secret part). Your normal Gmail or just `username@blogger.com` will not work.
+  - Confirm **Publish immediately** is enabled in Blogger's email settings; otherwise posts are saved under Blogger **Posts → Drafts**.
+  - Check the sender Gmail's **Sent** folder and **Inbox** for a bounce ("Address not found" / "Delivery incomplete").
   - Wait a few minutes; Blogger sometimes delays email publishing.
 - **`GROQ_API_KEY is missing`** or **`GROQ_API_KEY` model errors**: check the key/model in `.env` or GitHub secrets.
 - **SerpAPI fails**: the script logs a clear warning (API key is redacted) and continues with Google Trends/Google News RSS. Check `SERPAPI_API_KEY` and your SerpAPI plan/quota.
