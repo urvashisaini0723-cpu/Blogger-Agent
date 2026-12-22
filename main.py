@@ -9,7 +9,8 @@ Safe local test (no email sent; generated HTML is saved in output/):
 Verify Gmail login without sending an email:
     python main.py --check-email
 
-GitHub Actions runs `python main.py` daily at 09:00 IST.
+GitHub Actions runs `python main.py` every Monday, Wednesday, and Friday at
+09:00 IST (03:30 UTC), even when your PC is off.
 """
 
 from __future__ import annotations
@@ -17,9 +18,10 @@ from __future__ import annotations
 import argparse
 import html
 import logging
+import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from blog_writer import BlogPost, write_blog
@@ -43,6 +45,23 @@ from topic_finder import (
 logger = logging.getLogger(__name__)
 
 MIN_PUBLISH_WORDS = 500
+
+# India has no DST, so a fixed offset is enough and needs no tz database.
+IST = timezone(timedelta(hours=5, minutes=30))
+SCHEDULED_WEEKDAYS = {0, 2, 4}  # Monday, Wednesday, Friday (IST)
+
+
+def _is_off_day_scheduled_run() -> bool:
+    """True when a GitHub `schedule` event fires on a non-posting day.
+
+    GitHub cron can be delayed and occasionally fires on the next day. Without
+    this guard a late Tuesday run of the old daily schedule could publish an
+    unwanted post, so scheduled runs are only allowed on Mon/Wed/Fri (IST).
+    Manual `workflow_dispatch` runs are never blocked.
+    """
+    if os.getenv("GITHUB_EVENT_NAME", "").strip().lower() != "schedule":
+        return False
+    return datetime.now(IST).weekday() not in SCHEDULED_WEEKDAYS
 
 
 def _html_word_count(html_body: str) -> int:
@@ -83,7 +102,7 @@ def _save_html(title: str, html_body: str) -> Path:
 
 
 def run(dry_run: bool = False) -> Path:
-    """Run the complete daily pipeline and return the saved HTML path."""
+    """Run the complete posting pipeline and return the saved HTML path."""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     settings = get_settings()
     logger.info("Starting Blogger Agent; dry_run=%s", dry_run)
@@ -208,6 +227,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.check_email:
             check_email_login()
             print("Gmail SMTP login successful. No email was sent.")
+            return 0
+
+        if not args.dry_run and _is_off_day_scheduled_run():
+            logger.info(
+                "Scheduled run skipped: today is %s IST. Posts are scheduled "
+                "only on Monday, Wednesday, and Friday.",
+                datetime.now(IST).strftime("%A"),
+            )
             return 0
 
         mode = "dry-run" if args.dry_run else "publish via Gmail"
