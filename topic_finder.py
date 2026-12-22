@@ -303,7 +303,7 @@ def match_niche_keyword(value: str, keywords: list[str] | None = None) -> str | 
 def detect_time_slot(time_slot: str | None = None) -> str:
     """Return `morning` or `evening`, honoring explicit/env schedule hints.
 
-    The GitHub schedule runs at 03:30 UTC (09:00 AM IST), so scheduled runs
+    The GitHub schedule runs at 02:30 UTC (08:00 AM IST), so scheduled runs
     always use `morning`. UTC hour 12 splits other/manual runs sensibly.
     """
     explicit = (time_slot or os.getenv("TIME_SLOT") or "").strip().lower()

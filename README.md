@@ -1,6 +1,6 @@
 # Blogger Agent
 
-A Python project that writes **original English blog posts** and publishes them to **Blogger** through **Gmail SMTP + Blogger Mail-to-Blogger**. The included GitHub Actions workflow posts **every Monday, Wednesday, and Friday at 9:00 AM IST**, even when your laptop is off.
+A Python project that writes **original English blog posts** and publishes them to **Blogger** through **Gmail SMTP + Blogger Mail-to-Blogger**. The included GitHub Actions workflow posts **every Monday, Wednesday, and Friday at 8:00 AM IST**, even when your laptop is off.
 
 **No Blogger API, OAuth, refresh token, `token.json`, or `client_secret.json` is used anymore.**
 
@@ -135,9 +135,9 @@ The workflow is `.github/workflows/blog.yml`.
 ```yaml
 on:
   schedule:
-    # GitHub Actions cron is UTC. 03:30 UTC = 09:00 AM IST.
+    # GitHub Actions cron is UTC. 02:30 UTC = 08:00 AM IST.
     # 1,3,5 = Monday, Wednesday, Friday.
-    - cron: "30 3 * * 1,3,5"
+    - cron: "30 2 * * 1,3,5"
   workflow_dispatch:
     inputs:
       mode:
@@ -146,7 +146,7 @@ on:
         options: [dry-run, publish, check-email]
 ```
 
-- Runs **every Monday, Wednesday, and Friday at 9:00 AM IST** (`30 3 * * 1,3,5` in UTC).
+- Runs **every Monday, Wednesday, and Friday at 8:00 AM IST** (`30 2 * * 1,3,5` in UTC).
 - Runs in the cloud, so your PC can be **on or off** — GitHub starts the job.
 - GitHub cron can be delayed by a few minutes during busy periods. If a `schedule` event fires late on another day, `main.py` skips it automatically (manual `publish` runs are never blocked).
 - Scheduled workflows only run from the repository's **default branch**.
@@ -190,7 +190,7 @@ The workflow passes secrets through environment variables using `${{ secrets.NAM
 
 1. Push the repo.
 2. Open the repo on GitHub → **Actions**.
-3. Select **Blogger Agent - Mon/Wed/Fri 9 AM IST**.
+3. Select **Blogger Agent - Mon/Wed/Fri 8 AM IST**.
 4. Click **Run workflow**.
 5. First choose **`dry-run`** → Run. This checks topic finding, Groq writing, Pixabay image, and content validation without sending email.
 6. Then choose **`check-email`** → Run. This checks Gmail SMTP login without sending a post.
@@ -305,5 +305,5 @@ output/                     Generated local HTML (git-ignored)
 requirements.txt            Python dependencies
 .env.example                Safe template for private .env
 .gitignore                  Excludes secrets and generated output
-.github/workflows/blog.yml  Mon/Wed/Fri 9 AM IST workflow + manual dispatch
+.github/workflows/blog.yml  Mon/Wed/Fri 8 AM IST workflow + manual dispatch
 ```

@@ -10,7 +10,7 @@ Verify Gmail login without sending an email:
     python main.py --check-email
 
 GitHub Actions runs `python main.py` every Monday, Wednesday, and Friday at
-09:00 IST (03:30 UTC), even when your PC is off.
+08:00 IST (02:30 UTC), even when your PC is off.
 """
 
 from __future__ import annotations
