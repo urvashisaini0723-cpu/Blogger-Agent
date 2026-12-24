@@ -179,9 +179,11 @@ class Settings:
 
 
 def _env(name: str, default: str = "") -> str:
-    """Read and trim an environment variable."""
-    value = os.getenv(name, default)
-    return (value or "").strip()
+    """Read, trim, and clean an environment variable (handles pasted quotes)."""
+    value = (os.getenv(name, default) or "").strip().strip("\ufeff")
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        value = value[1:-1].strip()
+    return value
 
 
 def get_settings() -> Settings:

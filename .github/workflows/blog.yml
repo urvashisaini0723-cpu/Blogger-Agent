@@ -34,9 +34,9 @@ jobs:
       # Required secrets
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
-      GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
       GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-      BLOGGER_EMAIL: ${{ secrets.BLOGGER_EMAIL }}
+      # GMAIL_ADDRESS and BLOGGER_EMAIL are read in "Check required secrets",
+      # normalized there, and exported to later steps through $GITHUB_ENV.
 
       # Optional / tuned secrets (blank uses project defaults where supported)
       GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
@@ -67,26 +67,101 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Check required secrets
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          BLOGGER_EMAIL: ${{ secrets.BLOGGER_EMAIL }}
         run: |
-          missing=0
-          for name in GROQ_API_KEY SERPAPI_API_KEY GMAIL_ADDRESS GMAIL_APP_PASSWORD BLOGGER_EMAIL; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Missing required secret: $name"
-              missing=1
-            fi
-          done
-          if [ "$missing" -ne 0 ]; then
-            echo "Add the missing secrets in GitHub Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
-          case "$BLOGGER_EMAIL" in
-            *.*@blogger.com) ;;
-            *)
-              echo "::error::BLOGGER_EMAIL is not a Mail-to-Blogger address. Copy the full address from Blogger Settings -> Email -> Post using email (format: username.secretword@blogger.com, do not type just your Blogger username)."
-              exit 1
-              ;;
-          esac
-          echo "Required secrets are present."
+          python3 - <<'PY'
+          import os
+          import sys
+          from email.utils import parseaddr
+
+
+          def clean(value: str) -> str:
+              """Trim pasted whitespace, newlines, BOM, and surrounding quotes."""
+              text = (value or "").strip().strip("\ufeff")
+              if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+                  text = text[1:-1].strip()
+              if text.upper().startswith("BLOGGER_EMAIL="):
+                  text = text.split("=", 1)[1].strip()
+                  if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+                      text = text[1:-1].strip()
+              return text
+
+
+          required = [
+              "GROQ_API_KEY",
+              "SERPAPI_API_KEY",
+              "GMAIL_ADDRESS",
+              "GMAIL_APP_PASSWORD",
+              "BLOGGER_EMAIL",
+          ]
+          missing = [name for name in required if not clean(os.environ.get(name, ""))]
+          if missing:
+              for name in missing:
+                  print(f"::error::Missing required secret: {name}")
+              print(
+                  "Add the missing secrets in GitHub Settings -> Secrets and "
+                  "variables -> Actions."
+              )
+              sys.exit(1)
+
+          raw_gmail = clean(os.environ.get("GMAIL_ADDRESS", ""))
+          _, gmail_address = parseaddr(raw_gmail)
+          gmail_address = (gmail_address or "").strip()
+          if (
+              not gmail_address
+              or "@" not in gmail_address
+              or gmail_address.startswith("@")
+              or gmail_address.endswith("@")
+          ):
+              print(
+                  "::error::GMAIL_ADDRESS does not look like a valid email "
+                  "address. Update the GMAIL_ADDRESS secret."
+              )
+              sys.exit(1)
+
+          raw_blogger = clean(os.environ.get("BLOGGER_EMAIL", ""))
+          _, blogger_address = parseaddr(raw_blogger)
+          blogger_address = (blogger_address or "").strip()
+          errors = []
+          if (
+              not blogger_address
+              or "@" not in blogger_address
+              or blogger_address.startswith("@")
+              or blogger_address.endswith("@")
+          ):
+              errors.append(
+                  "BLOGGER_EMAIL does not look like a valid email address. Copy "
+                  "the full Mail-to-Blogger address from Blogger Settings -> "
+                  "Email -> Post using email."
+              )
+          else:
+              local, _, domain = blogger_address.rpartition("@")
+              if domain.lower() != "blogger.com":
+                  errors.append(
+                      "BLOGGER_EMAIL must be your Blogger Mail-to-Blogger address "
+                      "ending in @blogger.com (not your normal Gmail address)."
+                  )
+              elif "." not in local:
+                  errors.append(
+                      "BLOGGER_EMAIL looks incomplete. A Mail-to-Blogger address "
+                      "has a dot before its secret part, e.g. "
+                      "username.secretword@blogger.com. Copy the full generated "
+                      "address instead of typing just your Blogger username."
+                  )
+          if errors:
+              for message in errors:
+                  print(f"::error::{message}")
+              sys.exit(1)
+
+          env_file = os.environ.get("GITHUB_ENV")
+          if env_file:
+              with open(env_file, "a", encoding="utf-8") as handle:
+                  handle.write(f"GMAIL_ADDRESS={gmail_address}\n")
+                  handle.write(f"BLOGGER_EMAIL={blogger_address}\n")
+          print("Required secrets are present.")
+          PY
 
       - name: Run Blogger Agent
         run: |
