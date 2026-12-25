@@ -197,12 +197,13 @@ def fetch_image(keyword: str, record_used: bool = True) -> dict[str, str] | None
         "orientation": "horizontal",  # Pixabay calls this landscape layout.
         "safesearch": "true",
         "page": 1,
-        "per_page": 10,
+        # Ask for more than the top 10 so older posts do not exhaust a keyword.
+        "per_page": 50,
     }
 
     try:
         data = _get_json_with_retries(PIXABAY_API_URL, params=params)
-        raw_hits = [hit for hit in (data.get("hits") or [])[:10] if isinstance(hit, dict)]
+        raw_hits = [hit for hit in (data.get("hits") or [])[:50] if isinstance(hit, dict)]
         if not raw_hits:
             logger.info("No Pixabay image found for %r; continuing without image.", keyword)
             return None
