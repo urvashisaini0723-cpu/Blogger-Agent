@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import logging
 import os
 import re
@@ -30,6 +31,7 @@ from config import (
     OUTPUT_DIR,
     PORTFOLIO_AUTHOR,
     PORTFOLIO_URL,
+    POSTED_TOPICS_FILE,
     get_settings,
 )
 from email_publisher import check_email_login, send_post
@@ -62,6 +64,42 @@ def _is_off_day_scheduled_run() -> bool:
     if os.getenv("GITHUB_EVENT_NAME", "").strip().lower() != "schedule":
         return False
     return datetime.now(IST).weekday() not in SCHEDULED_WEEKDAYS
+
+
+def _already_posted_today() -> bool:
+    """True when a scheduled run already published a post today (IST).
+
+    GitHub sometimes delays or retries `schedule` events on the same day.
+    Skipping a second scheduled run on the same IST day avoids duplicate blog
+    posts, including when a post was already sent manually as a catch-up.
+    Manual workflow runs are never blocked by this check.
+    """
+    if os.getenv("GITHUB_EVENT_NAME", "").strip().lower() != "schedule":
+        return False
+    if not POSTED_TOPICS_FILE.exists():
+        return False
+    try:
+        entries = json.loads(POSTED_TOPICS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(entries, list):
+        return False
+    today = datetime.now(IST).date()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        raw_date = str(entry.get("date") or "").strip()
+        if not raw_date:
+            continue
+        try:
+            posted_at = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if posted_at.tzinfo is None:
+            posted_at = posted_at.replace(tzinfo=timezone.utc)
+        if posted_at.astimezone(IST).date() == today:
+            return True
+    return False
 
 
 def _html_word_count(html_body: str) -> int:
@@ -234,6 +272,13 @@ def main(argv: list[str] | None = None) -> int:
                 "Scheduled run skipped: today is %s IST. Posts are scheduled "
                 "only on Monday, Wednesday, and Friday.",
                 datetime.now(IST).strftime("%A"),
+            )
+            return 0
+
+        if not args.dry_run and _already_posted_today():
+            logger.info(
+                "Scheduled run skipped: a post was already published today (%s IST).",
+                datetime.now(IST).date().isoformat(),
             )
             return 0
 
